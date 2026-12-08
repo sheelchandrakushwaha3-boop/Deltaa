@@ -1,0 +1,6 @@
+{
+  "name": "Deltaa Exchange",
+  "description": "Live crypto trading terminal with real-time market charts, instant buy/sell order execution, and wallet deposits & payouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

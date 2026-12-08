@@ -1,0 +1,252 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isFiniteNumber(v) {
+      return (v is int || v is float);
+    }
+
+    function isNonNegativeNumber(v) {
+      return (v is int || v is float) && v >= 0;
+    }
+
+    function isPositiveNumber(v) {
+      return (v is int || v is float) && v > 0;
+    }
+
+    function isValidWallet(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             isNonNegativeNumber(data.cashBalance) &&
+             data.cashBalance <= 100000000 &&
+             isNonNegativeNumber(data.totalDeposited) &&
+             data.totalDeposited <= 100000000 &&
+             isNonNegativeNumber(data.totalPayout) &&
+             data.totalPayout <= 100000000 &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 80)) &&
+             (!('upiPayeeName' in data) || (data.upiPayeeName is string && data.upiPayeeName.size() >= 1 && data.upiPayeeName.size() <= 80)) &&
+             (!('downloadLink' in data) || (data.downloadLink is string && data.downloadLink.size() >= 10 && data.downloadLink.size() <= 300)) &&
+             (!('kycEmail' in data) || (data.kycEmail is string && data.kycEmail.size() >= 5 && data.kycEmail.size() <= 120)) &&
+             (!('kycPhone' in data) || (data.kycPhone is string && data.kycPhone.size() >= 7 && data.kycPhone.size() <= 20)) &&
+             (!('kycAadhaarAttached' in data) || (data.kycAadhaarAttached is bool)) &&
+             (!('kycLivePhotoAttached' in data) || (data.kycLivePhotoAttached is bool)) &&
+             (!('kycStatus' in data) || (data.kycStatus in ['PENDING', 'SUBMITTED', 'VERIFIED'])) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidPosition(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.symbol is string &&
+             data.symbol.size() >= 3 &&
+             data.symbol.size() <= 20 &&
+             data.baseAsset is string &&
+             data.baseAsset.size() >= 1 &&
+             data.baseAsset.size() <= 12 &&
+             data.side in ['LONG', 'SHORT'] &&
+             isPositiveNumber(data.quantity) &&
+             data.quantity <= 100000000 &&
+             isPositiveNumber(data.entryPrice) &&
+             data.entryPrice <= 100000000 &&
+             data.leverage is int &&
+             data.leverage >= 1 &&
+             data.leverage <= 50 &&
+             isPositiveNumber(data.marginUsed) &&
+             data.marginUsed <= 100000000 &&
+             data.status in ['OPEN', 'CLOSED'] &&
+             isFiniteNumber(data.realizedPnl) &&
+             data.realizedPnl >= -100000000 &&
+             data.realizedPnl <= 100000000 &&
+             (!('closePrice' in data) || (isNonNegativeNumber(data.closePrice) && data.closePrice <= 100000000)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidOrder(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.symbol is string &&
+             data.symbol.size() >= 3 &&
+             data.symbol.size() <= 20 &&
+             data.side in ['BUY', 'SELL'] &&
+             data.orderType in ['MARKET', 'LIMIT'] &&
+             isPositiveNumber(data.quantity) &&
+             data.quantity <= 100000000 &&
+             isPositiveNumber(data.price) &&
+             data.price <= 100000000 &&
+             isPositiveNumber(data.totalValue) &&
+             data.totalValue <= 1000000000 &&
+             data.leverage is int &&
+             data.leverage >= 1 &&
+             data.leverage <= 50 &&
+             isNonNegativeNumber(data.fee) &&
+             data.fee <= 10000000 &&
+             isFiniteNumber(data.realizedPnl) &&
+             data.realizedPnl >= -100000000 &&
+             data.realizedPnl <= 100000000 &&
+             data.status in ['FILLED', 'OPEN', 'CANCELLED'] &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.type in ['DEPOSIT', 'PAYOUT'] &&
+             isPositiveNumber(data.amount) &&
+             data.amount <= 10000000 &&
+             data.method is string &&
+             data.method.size() >= 2 &&
+             data.method.size() <= 40 &&
+             data.destination is string &&
+             data.destination.size() >= 2 &&
+             data.destination.size() <= 80 &&
+             data.referenceCode is string &&
+             data.referenceCode.size() >= 4 &&
+             data.referenceCode.size() <= 32 &&
+             data.status == 'COMPLETED' &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'cashBalance', 'totalDeposited', 'totalPayout', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'cashBalance', 'totalDeposited', 'totalPayout', 'upiId', 'upiPayeeName', 'downloadLink', 'kycEmail', 'kycPhone', 'kycAadhaarAttached', 'kycLivePhotoAttached', 'kycStatus', 'createdAt', 'updatedAt']) &&
+                       isValidWallet(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidWallet(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalPayout', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'upiPayeeName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['downloadLink', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['kycEmail', 'kycPhone', 'kycAadhaarAttached', 'kycLivePhotoAttached', 'kycStatus', 'updatedAt'])
+                       );
+
+      allow delete: if false;
+
+      match /positions/{positionId} {
+        allow get: if isOwner(userId) && isValidId(positionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(positionId) &&
+                         incoming().keys().hasAll(['userId', 'symbol', 'baseAsset', 'side', 'quantity', 'entryPrice', 'leverage', 'marginUsed', 'status', 'realizedPnl', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'symbol', 'baseAsset', 'side', 'quantity', 'entryPrice', 'leverage', 'marginUsed', 'status', 'realizedPnl', 'closePrice', 'createdAt', 'updatedAt']) &&
+                         incoming().status == 'OPEN' &&
+                         isValidPosition(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(positionId) &&
+                         isValidPosition(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().symbol == existing().symbol &&
+                         incoming().baseAsset == existing().baseAsset &&
+                         incoming().side == existing().side &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'OPEN' &&
+                         (
+                           (
+                             incoming().status == 'OPEN' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'entryPrice', 'leverage', 'marginUsed', 'updatedAt'])
+                           ) ||
+                           (
+                             incoming().status == 'CLOSED' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'realizedPnl', 'closePrice', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if false;
+      }
+
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         incoming().keys().hasAll(['userId', 'symbol', 'side', 'orderType', 'quantity', 'price', 'totalValue', 'leverage', 'fee', 'realizedPnl', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'symbol', 'side', 'orderType', 'quantity', 'price', 'totalValue', 'leverage', 'fee', 'realizedPnl', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().status in ['FILLED', 'OPEN'] &&
+                         isValidOrder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().symbol == existing().symbol &&
+                         incoming().side == existing().side &&
+                         incoming().orderType == existing().orderType &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'OPEN' &&
+                         incoming().status in ['FILLED', 'CANCELLED'] &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'price', 'totalValue', 'fee', 'realizedPnl', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll(['userId', 'type', 'amount', 'method', 'destination', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'type', 'amount', 'method', 'destination', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidTransaction(incoming(), userId);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Trader wallet balances and profile owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Trader display name."
+        },
+        "cashBalance": {
+          "type": "number",
+          "description": "Available margin balance in USDT."
+        },
+        "totalDeposited": {
+          "type": "number",
+          "description": "Cumulative funds deposited."
+        },
+        "totalPayout": {
+          "type": "number",
+          "description": "Cumulative funds paid out."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Optional saved UPI ID for deposits and payouts."
+        },
+        "upiPayeeName": {
+          "type": "string",
+          "description": "Optional payee name associated with the saved UPI ID."
+        },
+        "downloadLink": {
+          "type": "string",
+          "description": "Optional custom client APK download URL."
+        },
+        "kycEmail": {
+          "type": "string",
+          "description": "KYC email ID."
+        },
+        "kycPhone": {
+          "type": "string",
+          "description": "KYC mobile phone number."
+        },
+        "kycAadhaarAttached": {
+          "type": "boolean",
+          "description": "Whether Aadhaar card photo is attached."
+        },
+        "kycLivePhotoAttached": {
+          "type": "boolean",
+          "description": "Whether live selfie photo is captured."
+        },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["PENDING", "SUBMITTED", "VERIFIED"],
+          "description": "KYC verification status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when wallet was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when wallet was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "cashBalance",
+        "totalDeposited",
+        "totalPayout",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Position": {
+      "title": "Position",
+      "description": "Open or closed leveraged trading position.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the position owner."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Trading pair symbol such as BTC/USDT."
+        },
+        "baseAsset": {
+          "type": "string",
+          "description": "Base asset ticker such as BTC."
+        },
+        "side": {
+          "type": "string",
+          "enum": ["LONG", "SHORT"],
+          "description": "Position direction."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Position size in base asset."
+        },
+        "entryPrice": {
+          "type": "number",
+          "description": "Weighted average entry price in USDT."
+        },
+        "leverage": {
+          "type": "integer",
+          "description": "Position leverage multiplier (1 to 50)."
+        },
+        "marginUsed": {
+          "type": "number",
+          "description": "Allocated margin collateral in USDT."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"],
+          "description": "Position lifecycle state."
+        },
+        "realizedPnl": {
+          "type": "number",
+          "description": "Realized profit or loss in USDT."
+        },
+        "closePrice": {
+          "type": "number",
+          "description": "Optional execution price when closed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when position opened (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when position updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "symbol",
+        "baseAsset",
+        "side",
+        "quantity",
+        "entryPrice",
+        "leverage",
+        "marginUsed",
+        "status",
+        "realizedPnl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TradeOrder": {
+      "title": "TradeOrder",
+      "description": "Buy or sell order execution and open limit orders.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the order owner."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Trading pair symbol."
+        },
+        "side": {
+          "type": "string",
+          "enum": ["BUY", "SELL"],
+          "description": "Order side."
+        },
+        "orderType": {
+          "type": "string",
+          "enum": ["MARKET", "LIMIT"],
+          "description": "Order execution type."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Order quantity in base asset."
+        },
+        "price": {
+          "type": "number",
+          "description": "Execution or limit price in USDT."
+        },
+        "totalValue": {
+          "type": "number",
+          "description": "Notional value in USDT."
+        },
+        "leverage": {
+          "type": "integer",
+          "description": "Leverage multiplier (1 to 50)."
+        },
+        "fee": {
+          "type": "number",
+          "description": "Trading fee in USDT."
+        },
+        "realizedPnl": {
+          "type": "number",
+          "description": "Realized PnL if closing a position."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["FILLED", "OPEN", "CANCELLED"],
+          "description": "Order status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was placed (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "symbol",
+        "side",
+        "orderType",
+        "quantity",
+        "price",
+        "totalValue",
+        "leverage",
+        "fee",
+        "realizedPnl",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FundTransaction": {
+      "title": "FundTransaction",
+      "description": "Immutable deposit or payout ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the transaction owner."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEPOSIT", "PAYOUT"],
+          "description": "Transaction direction."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount in USDT."
+        },
+        "method": {
+          "type": "string",
+          "description": "Funding or payout rail."
+        },
+        "destination": {
+          "type": "string",
+          "description": "Account, UPI ID, or wallet label."
+        },
+        "referenceCode": {
+          "type": "string",
+          "description": "Unique reference code."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["COMPLETED"],
+          "description": "Settlement status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settled (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "amount",
+        "method",
+        "destination",
+        "referenceCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserWallet" },
+      "description": "Authenticated user's trading wallet and margin balance."
+    },
+    "/users/{userId}/positions/{positionId}": {
+      "schema": { "$ref": "Position" },
+      "description": "User's open and closed leveraged trading positions."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "TradeOrder" },
+      "description": "User's buy/sell order history and open limit orders."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "FundTransaction" },
+      "description": "User's deposit and payout ledger entries."
+    }
+  }
+}
