@@ -6,7 +6,7 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
-const val ADMIN_EMAIL = "sheelchandrakushwaha3@gmail.com"
+const val ADMIN_EMAIL = "indrashtraa@gmail.com"
 
 fun isAdminEmail(email: String?): Boolean =
     email?.trim().equals(ADMIN_EMAIL, ignoreCase = true)

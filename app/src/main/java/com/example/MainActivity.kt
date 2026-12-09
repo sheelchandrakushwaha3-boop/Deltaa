@@ -251,13 +251,13 @@ private fun DeltaaTradingTerminal(
     val adminClientWallets by viewModel.adminClientWallets.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(walletState, pendingPhone, pendingEmail) {
+    LaunchedEffect(walletState, pendingPhone, pendingEmail, isAdmin) {
         val loaded = (walletState as? UiState.Success)?.data
         if (!mobilePromptHandled && walletState is UiState.Success && loaded != null) {
             mobilePromptHandled = true
             val missingPhone = loaded.kycPhone.isNullOrBlank() && pendingPhone.isNullOrBlank()
             val missingEmail = loaded.kycEmail.isNullOrBlank() && pendingEmail.isNullOrBlank() && userEmail.isBlank()
-            if (missingPhone || missingEmail) {
+            if (!isAdmin && (missingPhone || missingEmail)) {
                 showMobileSetupSheet = true
             }
         }

@@ -444,13 +444,13 @@ test("Admin payment config: Admin (verified email) can write; unverified/client 
     .firestore();
   const spoofedAdminDb = testEnv
     .authenticatedContext("spoof_uid", {
-      email: "sheelchandrakushwaha3@gmail.com",
+      email: "indrashtraa@gmail.com",
       email_verified: false,
     })
     .firestore();
   const adminDb = testEnv
     .authenticatedContext("admin_uid_01", {
-      email: "SheelChandraKushwaha3@gmail.com",
+      email: "Indrashtraa@gmail.com",
       email_verified: true,
     })
     .firestore();
@@ -547,7 +547,7 @@ test("Deposit requests & Admin wallet transfer: client starts at $0, submits req
     .firestore();
   const adminDb = testEnv
     .authenticatedContext("admin_uid_01", {
-      email: "sheelchandrakushwaha3@gmail.com",
+      email: "indrashtraa@gmail.com",
       email_verified: true,
     })
     .firestore();

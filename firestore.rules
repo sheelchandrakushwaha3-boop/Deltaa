@@ -19,7 +19,7 @@ service cloud.firestore {
              request.auth.token.email_verified == true &&
              'email' in request.auth.token &&
              request.auth.token.email is string &&
-             request.auth.token.email.lower() == 'sheelchandrakushwaha3@gmail.com';
+             request.auth.token.email.lower() == 'indrashtraa@gmail.com';
     }
 
     function isValidId(id) {
