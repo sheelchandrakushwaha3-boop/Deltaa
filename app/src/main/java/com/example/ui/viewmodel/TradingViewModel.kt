@@ -68,7 +68,8 @@ class TradingViewModel(
     private val currentUserId: String,
     private val currentUserName: String,
     private val currentUserEmail: String = "",
-    private val initialClientPhone: String? = null
+    private val initialClientPhone: String? = null,
+    private val initialClientEmail: String? = null
 ) : ViewModel() {
 
     private val isAdmin: Boolean = isAdminEmail(currentUserEmail)
@@ -270,11 +271,13 @@ class TradingViewModel(
 
     init {
         viewModelScope.launch {
+            val effectiveEmail = initialClientEmail?.takeIf { it.isNotBlank() } ?: currentUserEmail
             repository.ensureWalletInitialized(
                 userId = currentUserId,
                 displayName = currentUserName,
                 mobileNumber = initialClientPhone,
-                email = currentUserEmail
+                email = effectiveEmail,
+                explicitContactEntry = !initialClientPhone.isNullOrBlank() || !initialClientEmail.isNullOrBlank()
             )
         }
         observeAndTriggerLimitOrders()
@@ -515,19 +518,24 @@ class TradingViewModel(
 
     fun saveClientPhone(
         phone: String,
+        email: String? = null,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.saveClientPhone(currentUserId, phone)
+            val result = repository.saveClientPhone(currentUserId, phone, email)
             _isBusy.value = false
             result.onSuccess {
-                _feedback.tryEmit("Mobile number saved: ${phone.trim()}")
+                _feedback.tryEmit("Contact saved: ${phone.trim()}")
                 onComplete()
             }.onFailure { err ->
-                _feedback.tryEmit(err.message ?: "Failed to save mobile number")
+                _feedback.tryEmit(err.message ?: "Failed to save contact details")
             }
         }
+    }
+
+    fun emitFeedback(message: String) {
+        _feedback.tryEmit(message)
     }
 
     fun saveKycDetails(
@@ -579,7 +587,9 @@ class TradingViewModel(
                 val result = repository.submitDepositRequest(
                     userId = currentUserId,
                     clientName = wallet?.displayName?.takeIf { it.isNotBlank() } ?: currentUserName,
-                    clientEmail = currentUserEmail.ifBlank { wallet?.kycEmail.orEmpty() },
+                    clientEmail = wallet?.kycEmail?.takeIf { it.isNotBlank() }
+                        ?: initialClientEmail?.takeIf { it.isNotBlank() }
+                        ?: currentUserEmail,
                     clientPhone = wallet?.kycPhone ?: initialClientPhone.orEmpty(),
                     amount = amount,
                     method = method,

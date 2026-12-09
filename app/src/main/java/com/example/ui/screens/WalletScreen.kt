@@ -70,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonSearch
@@ -127,6 +128,7 @@ fun WalletScreen(
     onOpenKyc: () -> Unit,
     onEditMobileNumber: () -> Unit,
     onOpenShareApp: () -> Unit,
+    onShareApkDirect: () -> Unit = {},
     onApproveDepositRequest: (DepositRequest, Double) -> Unit = { _, _ -> },
     onRejectDepositRequest: (DepositRequest) -> Unit = {},
     onOpenTransferToClient: (UserWallet) -> Unit = {},
@@ -518,17 +520,16 @@ fun WalletScreen(
                         .fillMaxWidth()
                         .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Box(
                                 modifier = Modifier
@@ -548,31 +549,57 @@ fun WalletScreen(
 
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "CLIENT SHARE & APK LINK",
+                                    text = "CLIENT SHARE & WHATSAPP APK",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeltaMint
                                 )
                                 Text(
-                                    text = "Share Deltaa Exchange with Clients",
+                                    text = "Share Deltaa Exchange APK with Clients",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = InkPrimary
                                 )
                                 Text(
-                                    text = "Get share link, download link & QR code",
+                                    text = "Send APK file on WhatsApp, copy link or share QR",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InkSecondary
                                 )
                             }
                         }
 
-                        Button(
-                            onClick = onOpenShareApp,
-                            colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("wallet_share_app_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Share / Link", fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = onShareApkDirect,
+                                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("wallet_share_apk_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Android,
+                                    contentDescription = "Send APK on WhatsApp",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("WhatsApp APK", fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = onOpenShareApp,
+                                border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("wallet_share_app_button")
+                            ) {
+                                Text("Link / QR", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

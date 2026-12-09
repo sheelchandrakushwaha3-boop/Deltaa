@@ -94,7 +94,7 @@ fun buildClientInviteMessage(
     append("2) Open Installed App Directly:\n")
     append(APP_DEEP_LINK)
     append("\n\n3) Client Login Step:\n")
-    append("App open karke apna 10-digit Mobile Number daalein aur Google se Sign In karke apni live trading shuru karein.")
+    append("App open karke apna Mobile Number aur Mail ID daalein, phir Google se Sign In karke apni live trading shuru karein.")
 }
 
 fun shareClientAppLink(

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.Button
@@ -90,12 +91,14 @@ import kotlinx.coroutines.withContext
 
 private const val CLIENT_PREFS = "deltaa_client_prefs"
 private const val KEY_PENDING_PHONE = "pending_phone"
+private const val KEY_PENDING_EMAIL = "pending_email"
 private const val KEY_PENDING_NAME = "pending_name"
 
-fun savePendingClientProfile(context: Context, phone: String, name: String) {
+fun savePendingClientProfile(context: Context, phone: String, email: String, name: String) {
     context.getSharedPreferences(CLIENT_PREFS, Context.MODE_PRIVATE)
         .edit()
         .putString(KEY_PENDING_PHONE, phone.trim())
+        .putString(KEY_PENDING_EMAIL, email.trim())
         .putString(KEY_PENDING_NAME, name.trim())
         .apply()
 }
@@ -103,6 +106,11 @@ fun savePendingClientProfile(context: Context, phone: String, name: String) {
 fun getPendingClientPhone(context: Context): String? =
     context.getSharedPreferences(CLIENT_PREFS, Context.MODE_PRIVATE)
         .getString(KEY_PENDING_PHONE, null)
+        ?.takeIf { it.isNotBlank() }
+
+fun getPendingClientEmail(context: Context): String? =
+    context.getSharedPreferences(CLIENT_PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_PENDING_EMAIL, null)
         ?.takeIf { it.isNotBlank() }
 
 fun getPendingClientName(context: Context): String? =
@@ -114,6 +122,7 @@ fun clearPendingClientProfile(context: Context) {
     context.getSharedPreferences(CLIENT_PREFS, Context.MODE_PRIVATE)
         .edit()
         .remove(KEY_PENDING_PHONE)
+        .remove(KEY_PENDING_EMAIL)
         .remove(KEY_PENDING_NAME)
         .apply()
 }
@@ -231,6 +240,7 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var mobileNumber by remember { mutableStateOf(getPendingClientPhone(context).orEmpty()) }
+    var clientEmail by remember { mutableStateOf(getPendingClientEmail(context).orEmpty()) }
     var clientName by remember { mutableStateOf(getPendingClientName(context).orEmpty()) }
 
     LaunchedEffect(Unit) {
@@ -371,12 +381,12 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "CLIENT LOGIN WITH MOBILE NUMBER",
+                        text = "CLIENT LOGIN WITH MOBILE & MAIL ID",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeltaMint
                     )
                     Text(
-                        text = "Apna Mobile Number daalein aur Google se sign in karke apna alag trading account shuru karein.",
+                        text = "Apna Mobile Number aur Mail ID daalein, phir Google se sign in karke apna alag trading account shuru karein.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )
@@ -401,6 +411,28 @@ fun AuthScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("auth_mobile_number_input")
+                    )
+
+                    OutlinedTextField(
+                        value = clientEmail,
+                        onValueChange = { clientEmail = it; errorMessage = null },
+                        label = { Text("Mail ID (Email Address)", color = InkSecondary) },
+                        placeholder = { Text("client@gmail.com", color = InkSecondary.copy(alpha = 0.6f)) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaMint)
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DeltaMint,
+                            unfocusedBorderColor = TerminalBorder,
+                            focusedTextColor = InkPrimary,
+                            unfocusedTextColor = InkPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_client_email_input")
                     )
 
                     OutlinedTextField(
@@ -445,12 +477,17 @@ fun AuthScreen(
             Button(
                 onClick = {
                     val cleanPhone = mobileNumber.trim()
+                    val cleanEmail = clientEmail.trim()
                     val digitCount = cleanPhone.count { it.isDigit() }
                     if (digitCount < 10 || cleanPhone.length > 20) {
                         errorMessage = "Please enter your valid 10-digit Mobile Number first"
                         return@Button
                     }
-                    savePendingClientProfile(context, cleanPhone, clientName)
+                    if (cleanEmail.length !in 5..120 || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                        errorMessage = "Please enter a valid Mail ID (e.g. name@gmail.com)"
+                        return@Button
+                    }
+                    savePendingClientProfile(context, cleanPhone, cleanEmail, clientName)
                     errorMessage = null
                     isLoading = true
                     onGoogleSignInClicked(

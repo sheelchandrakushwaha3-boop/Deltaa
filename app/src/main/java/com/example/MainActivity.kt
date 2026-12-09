@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CandlestickChart
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.TableChart
@@ -83,12 +84,14 @@ import com.example.data.model.isAdminEmail
 import com.example.data.remote.LiveMarketDataSource
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.clearPendingClientProfile
+import com.example.ui.auth.getPendingClientEmail
 import com.example.ui.auth.getPendingClientName
 import com.example.ui.auth.getPendingClientPhone
 import com.example.ui.auth.signOut
 import com.example.ui.components.KycVerificationSheet
 import com.example.ui.components.ManageUpiQrSheet
 import com.example.ui.components.ShareDownloadSheet
+import com.example.ui.components.shareApkFileWithClient
 import com.example.ui.screens.AddFundsSheet
 import com.example.ui.screens.AdminTransferToClientSheet
 import com.example.ui.screens.MarketsScreen
@@ -114,6 +117,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 private enum class MainTab(
     val label: String,
@@ -179,6 +183,7 @@ private fun DeltaaTradingTerminal(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val pendingPhone = remember(currentUserId) { getPendingClientPhone(context) }
+    val pendingEmail = remember(currentUserId) { getPendingClientEmail(context) }
     val pendingName = remember(currentUserId) { getPendingClientName(context) }
     val effectiveUserName = pendingName ?: userName
 
@@ -199,14 +204,15 @@ private fun DeltaaTradingTerminal(
                     currentUserId = currentUserId,
                     currentUserName = effectiveUserName,
                     currentUserEmail = userEmail,
-                    initialClientPhone = pendingPhone
+                    initialClientPhone = pendingPhone,
+                    initialClientEmail = pendingEmail
                 )
             }
         }
     )
 
-    LaunchedEffect(currentUserId, pendingPhone) {
-        if (pendingPhone != null || pendingName != null) {
+    LaunchedEffect(currentUserId, pendingPhone, pendingEmail, pendingName) {
+        if (pendingPhone != null || pendingEmail != null || pendingName != null) {
             clearPendingClientProfile(context)
         }
     }
@@ -245,11 +251,13 @@ private fun DeltaaTradingTerminal(
     val adminClientWallets by viewModel.adminClientWallets.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(walletState, pendingPhone) {
+    LaunchedEffect(walletState, pendingPhone, pendingEmail) {
         val loaded = (walletState as? UiState.Success)?.data
         if (!mobilePromptHandled && walletState is UiState.Success && loaded != null) {
             mobilePromptHandled = true
-            if (loaded.kycPhone.isNullOrBlank() && pendingPhone.isNullOrBlank()) {
+            val missingPhone = loaded.kycPhone.isNullOrBlank() && pendingPhone.isNullOrBlank()
+            val missingEmail = loaded.kycEmail.isNullOrBlank() && pendingEmail.isNullOrBlank() && userEmail.isBlank()
+            if (missingPhone || missingEmail) {
                 showMobileSetupSheet = true
             }
         }
@@ -427,7 +435,7 @@ private fun DeltaaTradingTerminal(
                         MainTab.WALLET -> WalletScreen(
                             userId = currentUserId,
                             userName = effectiveUserName,
-                            userEmail = userEmail,
+                            userEmail = portfolio.kycEmail?.takeIf { it.isNotBlank() } ?: userEmail,
                             isAdmin = isAdmin,
                             adminPaymentConfig = adminPaymentConfig,
                             myDepositRequests = myDepositRequests,
@@ -443,6 +451,21 @@ private fun DeltaaTradingTerminal(
                             onOpenKyc = { showKycSheet = true },
                             onEditMobileNumber = { showMobileSetupSheet = true },
                             onOpenShareApp = { if (isAdmin) showShareAppSheet = true },
+                            onShareApkDirect = {
+                                if (isAdmin) {
+                                    scope.launch {
+                                        val res = shareApkFileWithClient(
+                                            context = context,
+                                            downloadUrl = portfolio.downloadLink.orEmpty(),
+                                            whatsappPreferred = true
+                                        )
+                                        res.onFailure {
+                                            viewModel.emitFeedback("Direct APK share failed; opening Link / QR options")
+                                            showShareAppSheet = true
+                                        }
+                                    }
+                                }
+                            },
                             onApproveDepositRequest = { req, amt ->
                                 if (isAdmin) viewModel.approveDepositRequest(req, amt)
                             },
@@ -551,10 +574,11 @@ private fun DeltaaTradingTerminal(
     if (showMobileSetupSheet) {
         ClientMobileNumberSheet(
             initialPhone = portfolio.kycPhone.orEmpty(),
+            initialEmail = portfolio.kycEmail?.takeIf { it.isNotBlank() } ?: userEmail,
             isBusy = isBusy,
             onDismiss = { showMobileSetupSheet = false },
-            onSavePhone = { phone ->
-                viewModel.saveClientPhone(phone) {
+            onSaveContact = { phone, mail ->
+                viewModel.saveClientPhone(phone = phone, email = mail) {
                     showMobileSetupSheet = false
                 }
             }
@@ -580,12 +604,14 @@ private fun DeltaaTradingTerminal(
 @Composable
 private fun ClientMobileNumberSheet(
     initialPhone: String,
+    initialEmail: String,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onSavePhone: (String) -> Unit
+    onSaveContact: (String, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var phoneInput by remember(initialPhone) { mutableStateOf(initialPhone) }
+    var emailInput by remember(initialEmail) { mutableStateOf(initialEmail) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -601,12 +627,12 @@ private fun ClientMobileNumberSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Client Mobile Number",
+                text = "Client Mobile & Mail ID",
                 style = MaterialTheme.typography.headlineSmall,
                 color = InkPrimary
             )
             Text(
-                text = "Apna 10-digit Mobile Number link karein taaki aapka personal trading wallet aur profile verified rahe.",
+                text = "Apna 10-digit Mobile Number aur Mail ID link karein taaki aapka personal trading wallet aur profile verified rahe.",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary
             )
@@ -633,17 +659,42 @@ private fun ClientMobileNumberSheet(
                     .testTag("client_mobile_setup_input")
             )
 
+            OutlinedTextField(
+                value = emailInput,
+                onValueChange = { emailInput = it; errorMsg = null },
+                label = { Text("Mail ID (Email)", color = InkSecondary) },
+                placeholder = { Text("client@gmail.com", color = InkSecondary.copy(alpha = 0.6f)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaMint)
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DeltaMint,
+                    unfocusedBorderColor = TerminalBorder,
+                    focusedTextColor = InkPrimary,
+                    unfocusedTextColor = InkPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("client_email_setup_input")
+            )
+
             if (errorMsg != null) {
                 Text(errorMsg ?: "", color = DeltaCrimson, style = MaterialTheme.typography.bodySmall)
             }
 
             Button(
                 onClick = {
-                    val clean = phoneInput.trim()
-                    if (clean.count { it.isDigit() } < 10 || clean.length > 20) {
+                    val cleanPhone = phoneInput.trim()
+                    val cleanEmail = emailInput.trim()
+                    if (cleanPhone.count { it.isDigit() } < 10 || cleanPhone.length > 20) {
                         errorMsg = "Enter a valid 10-digit Mobile Number"
+                    } else if (cleanEmail.length !in 5..120 || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                        errorMsg = "Enter a valid Mail ID"
                     } else {
-                        onSavePhone(clean)
+                        onSaveContact(cleanPhone, cleanEmail)
                     }
                 },
                 enabled = !isBusy,
@@ -654,7 +705,7 @@ private fun ClientMobileNumberSheet(
                     .height(50.dp)
                     .testTag("save_client_mobile_button")
             ) {
-                Text("Save Mobile & Trade", fontWeight = FontWeight.Bold)
+                Text("Save Mobile & Mail", fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(14.dp))

@@ -272,7 +272,8 @@ class TradingRepository(
         userId: String,
         displayName: String,
         mobileNumber: String? = null,
-        email: String? = null
+        email: String? = null,
+        explicitContactEntry: Boolean = false
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
@@ -282,7 +283,7 @@ class TradingRepository(
             val cleanPhone = mobileNumber?.trim()?.take(20)
                 ?.takeIf { it.length in 7..20 && it.count { c -> c.isDigit() } >= 10 }
             val cleanEmail = email?.trim()?.take(120)
-                ?.takeIf { it.length in 5..120 && it.contains("@") }
+                ?.takeIf { it.length in 5..120 && it.contains("@") && it.contains(".") }
 
             db.runTransaction { tx ->
                 val ref = userDoc(uid)
@@ -305,22 +306,16 @@ class TradingRepository(
                     }
                     tx.set(ref, payload)
                 } else {
-                    if (cleanPhone != null && snap.getString("kycPhone").isNullOrBlank()) {
-                        tx.update(
-                            ref,
-                            mapOf(
-                                "kycPhone" to cleanPhone,
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        )
-                    } else if (cleanEmail != null && snap.getString("kycEmail").isNullOrBlank()) {
-                        tx.update(
-                            ref,
-                            mapOf(
-                                "kycEmail" to cleanEmail,
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        )
+                    val updates = mutableMapOf<String, Any>()
+                    if (cleanPhone != null && (explicitContactEntry || snap.getString("kycPhone").isNullOrBlank())) {
+                        updates["kycPhone"] = cleanPhone
+                    }
+                    if (cleanEmail != null && (explicitContactEntry || snap.getString("kycEmail").isNullOrBlank())) {
+                        updates["kycEmail"] = cleanEmail
+                    }
+                    if (updates.isNotEmpty()) {
+                        updates["updatedAt"] = FieldValue.serverTimestamp()
+                        tx.update(ref, updates)
                     }
                 }
                 null
@@ -336,7 +331,8 @@ class TradingRepository(
 
     suspend fun saveClientPhone(
         userId: String,
-        phone: String
+        phone: String,
+        email: String? = null
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
@@ -347,32 +343,40 @@ class TradingRepository(
             require(cleanPhone.length in 7..20 && digitCount >= 10) {
                 "Enter a valid 10-digit Mobile Number"
             }
+            val cleanEmail = email?.trim()?.take(120)?.takeIf { it.isNotEmpty() }
+            if (cleanEmail != null) {
+                require(cleanEmail.length in 5..120 && cleanEmail.contains("@") && cleanEmail.contains(".")) {
+                    "Enter a valid Mail ID"
+                }
+            }
 
             db.runTransaction { tx ->
                 val ref = userDoc(uid)
                 val snap = tx.get(ref)
                 if (!snap.exists()) {
-                    tx.set(
-                        ref,
-                        mapOf(
-                            "userId" to uid,
-                            "displayName" to (auth.currentUser?.displayName?.take(80) ?: "Deltaa Trader"),
-                            "cashBalance" to 0.0,
-                            "totalDeposited" to 0.0,
-                            "totalPayout" to 0.0,
-                            "kycPhone" to cleanPhone,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                    val payload = mutableMapOf<String, Any>(
+                        "userId" to uid,
+                        "displayName" to (auth.currentUser?.displayName?.take(80) ?: "Deltaa Trader"),
+                        "cashBalance" to 0.0,
+                        "totalDeposited" to 0.0,
+                        "totalPayout" to 0.0,
+                        "kycPhone" to cleanPhone,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
+                    if (cleanEmail != null) {
+                        payload["kycEmail"] = cleanEmail
+                    }
+                    tx.set(ref, payload)
                 } else {
-                    tx.update(
-                        ref,
-                        mapOf(
-                            "kycPhone" to cleanPhone,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                    val updates = mutableMapOf<String, Any>(
+                        "kycPhone" to cleanPhone,
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
+                    if (cleanEmail != null) {
+                        updates["kycEmail"] = cleanEmail
+                    }
+                    tx.update(ref, updates)
                 }
                 null
             }.await()
