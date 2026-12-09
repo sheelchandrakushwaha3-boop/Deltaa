@@ -292,6 +292,107 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminPaymentConfig": {
+      "title": "AdminPaymentConfig",
+      "description": "Shared deposit UPI ID, payee name, and optional QR image managed strictly by Admin.",
+      "type": "object",
+      "properties": {
+        "upiId": {
+          "type": "string",
+          "description": "Admin UPI ID shown to clients for adding funds."
+        },
+        "upiPayeeName": {
+          "type": "string",
+          "description": "Admin payee name shown on UPI payment QR."
+        },
+        "qrImageBase64": {
+          "type": "string",
+          "description": "Optional compressed Base64 QR code image uploaded by Admin."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when config was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "upiId",
+        "upiPayeeName",
+        "updatedAt"
+      ]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Client deposit request awaiting Admin verification and balance transfer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the requesting client."
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Display name of the requesting client."
+        },
+        "clientEmail": {
+          "type": "string",
+          "description": "Email address of the requesting client."
+        },
+        "clientPhone": {
+          "type": "string",
+          "description": "Mobile number of the requesting client."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Requested deposit amount in USDT."
+        },
+        "method": {
+          "type": "string",
+          "description": "Payment rail used by the client."
+        },
+        "destination": {
+          "type": "string",
+          "description": "UPI ID or destination shown during payment."
+        },
+        "referenceCode": {
+          "type": "string",
+          "description": "UTR or reference number submitted by the client."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Request approval lifecycle state."
+        },
+        "creditedAmount": {
+          "type": "number",
+          "description": "Actual USDT amount credited by Admin upon approval."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was submitted (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "clientName",
+        "clientEmail",
+        "clientPhone",
+        "amount",
+        "method",
+        "destination",
+        "referenceCode",
+        "status",
+        "creditedAmount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -310,6 +411,14 @@
     "/users/{userId}/transactions/{transactionId}": {
       "schema": { "$ref": "FundTransaction" },
       "description": "User's deposit and payout ledger entries."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "AdminPaymentConfig" },
+      "description": "Global Admin-managed payment configuration document (payment)."
+    },
+    "/deposit_requests/{requestId}": {
+      "schema": { "$ref": "DepositRequest" },
+      "description": "Client deposit requests pending Admin verification and wallet transfer."
     }
   }
 }

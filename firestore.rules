@@ -13,6 +13,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() == 'sheelchandrakushwaha3@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -40,7 +49,7 @@ service cloud.firestore {
     function isValidWallet(data, userId) {
       return data.userId is string &&
              data.userId == userId &&
-             data.userId == request.auth.uid &&
+             (request.auth.uid == userId || isAdmin()) &&
              data.displayName is string &&
              data.displayName.size() >= 1 &&
              data.displayName.size() <= 80 &&
@@ -128,7 +137,7 @@ service cloud.firestore {
     function isValidTransaction(data, userId) {
       return data.userId is string &&
              data.userId == userId &&
-             data.userId == request.auth.uid &&
+             (request.auth.uid == userId || isAdmin()) &&
              data.type in ['DEPOSIT', 'PAYOUT'] &&
              isPositiveNumber(data.amount) &&
              data.amount <= 10000000 &&
@@ -148,9 +157,51 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidAdminPaymentConfig(data) {
+      return data.upiId is string &&
+             data.upiId.size() <= 80 &&
+             data.upiPayeeName is string &&
+             data.upiPayeeName.size() >= 1 &&
+             data.upiPayeeName.size() <= 80 &&
+             (!('qrImageBase64' in data) || (data.qrImageBase64 is string && data.qrImageBase64.size() <= 250000)) &&
+             (data.upiId.size() >= 3 || ('qrImageBase64' in data && data.qrImageBase64 is string && data.qrImageBase64.size() >= 20)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidDepositRequest(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.clientName is string &&
+             data.clientName.size() >= 1 &&
+             data.clientName.size() <= 80 &&
+             data.clientEmail is string &&
+             data.clientEmail.size() <= 120 &&
+             data.clientPhone is string &&
+             data.clientPhone.size() <= 20 &&
+             isPositiveNumber(data.amount) &&
+             data.amount <= 10000000 &&
+             data.method is string &&
+             data.method.size() >= 2 &&
+             data.method.size() <= 40 &&
+             data.destination is string &&
+             data.destination.size() >= 2 &&
+             data.destination.size() <= 80 &&
+             data.referenceCode is string &&
+             data.referenceCode.size() >= 4 &&
+             data.referenceCode.size() <= 32 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             isNonNegativeNumber(data.creditedAmount) &&
+             data.creditedAmount <= 10000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
@@ -158,19 +209,23 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'displayName', 'cashBalance', 'totalDeposited', 'totalPayout', 'upiId', 'upiPayeeName', 'downloadLink', 'kycEmail', 'kycPhone', 'kycAadhaarAttached', 'kycLivePhotoAttached', 'kycStatus', 'createdAt', 'updatedAt']) &&
                        isValidWallet(incoming(), userId);
 
-      allow update: if isOwner(userId) &&
+      allow update: if (isOwner(userId) || isAdmin()) &&
                        isValidId(userId) &&
                        isValidWallet(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalPayout', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'upiPayeeName', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['downloadLink', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['kycEmail', 'kycPhone', 'kycAadhaarAttached', 'kycLivePhotoAttached', 'kycStatus', 'updatedAt'])
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'updatedAt'])) ||
+                         (isOwner(userId) && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalPayout', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'upiPayeeName', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['downloadLink', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['kycEmail', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['kycEmail', 'kycPhone', 'kycAadhaarAttached', 'kycLivePhotoAttached', 'kycStatus', 'updatedAt'])
+                         ))
                        );
 
       allow delete: if false;
@@ -236,10 +291,10 @@ service cloud.firestore {
       }
 
       match /transactions/{transactionId} {
-        allow get: if isOwner(userId) && isValidId(transactionId);
-        allow list: if isOwner(userId);
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(transactionId);
+        allow list: if isOwner(userId) || isAdmin();
 
-        allow create: if isOwner(userId) &&
+        allow create: if (isOwner(userId) || isAdmin()) &&
                          isValidId(transactionId) &&
                          incoming().keys().hasAll(['userId', 'type', 'amount', 'method', 'destination', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'type', 'amount', 'method', 'destination', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
@@ -247,6 +302,49 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'payment';
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+                       configId == 'payment' &&
+                       incoming().keys().hasAll(['upiId', 'upiPayeeName', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['upiId', 'upiPayeeName', 'qrImageBase64', 'updatedAt']) &&
+                       isValidAdminPaymentConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       configId == 'payment' &&
+                       isValidAdminPaymentConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'upiPayeeName', 'qrImageBase64', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /deposit_requests/{requestId} {
+      allow get: if isValidId(requestId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().creditedAmount == 0 &&
+                       incoming().keys().hasAll(['userId', 'clientName', 'clientEmail', 'clientPhone', 'amount', 'method', 'destination', 'referenceCode', 'status', 'creditedAmount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'clientName', 'clientEmail', 'clientPhone', 'amount', 'method', 'destination', 'referenceCode', 'status', 'creditedAmount', 'createdAt', 'updatedAt']) &&
+                       isValidDepositRequest(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       isValidDepositRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'PENDING' &&
+                       incoming().status in ['APPROVED', 'REJECTED'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'creditedAmount', 'updatedAt']);
+
+      allow delete: if false;
     }
   }
 }

@@ -499,7 +499,7 @@ fun AuthScreen(
             }
 
             Text(
-                text = "Separate Account per Client • $1,000 Starter Margin • Synced via Cloud",
+                text = "Separate Account per Client • Starts at $0.00 • Instant Admin Fund Transfer",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary,
                 textAlign = TextAlign.Center

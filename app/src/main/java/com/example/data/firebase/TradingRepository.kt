@@ -2,6 +2,8 @@ package com.example.data.firebase
 
 import android.content.Context
 import com.example.R
+import com.example.data.model.AdminPaymentConfig
+import com.example.data.model.DepositRequest
 import com.example.data.model.FundTransaction
 import com.example.data.model.OrderSide
 import com.example.data.model.OrderStatus
@@ -12,6 +14,7 @@ import com.example.data.model.PositionStatus
 import com.example.data.model.TradeOrder
 import com.example.data.model.TransactionType
 import com.example.data.model.UserWallet
+import com.example.data.model.isAdminEmail
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -51,6 +54,32 @@ class TradingRepository(
     private fun positionsCol(uid: String) = userDoc(uid).collection("positions")
     private fun ordersCol(uid: String) = userDoc(uid).collection("orders")
     private fun transactionsCol(uid: String) = userDoc(uid).collection("transactions")
+    private fun adminPaymentDoc() = db.collection("app_config").document("payment")
+    private fun depositRequestsCol() = db.collection("deposit_requests")
+
+    fun observeAdminPaymentConfig(): Flow<AdminPaymentConfig?> = flow {
+        requireUserId()
+        val path = "app_config/payment"
+        emitAll(
+            adminPaymentDoc().snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(AdminPaymentConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } else null
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser != null) {
+                        handleFirestoreError(ex, OperationType.GET, path)
+                    }
+                    emit(null)
+                }
+        )
+    }
 
     fun observeWallet(userId: String): Flow<UserWallet?> = flow {
         val uid = requireUserId()
@@ -154,10 +183,96 @@ class TradingRepository(
         )
     }
 
+    fun observeMyDepositRequests(userId: String): Flow<List<DepositRequest>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Signed-in user mismatch" }
+        val path = "deposit_requests"
+        emitAll(
+            depositRequestsCol()
+                .whereEqualTo("userId", uid)
+                .limit(50)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DepositRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(ex, OperationType.LIST, path)
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    fun observeAllDepositRequests(): Flow<List<DepositRequest>> = flow {
+        val currentUser = auth.currentUser
+        if (currentUser == null || !isAdminEmail(currentUser.email)) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "deposit_requests"
+        emitAll(
+            depositRequestsCol()
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DepositRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser != null) {
+                        handleFirestoreError(ex, OperationType.LIST, path)
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    fun observeAllClientWallets(): Flow<List<UserWallet>> = flow {
+        val currentUser = auth.currentUser
+        if (currentUser == null || !isAdminEmail(currentUser.email)) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "users"
+        emitAll(
+            db.collection("users")
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(UserWallet::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser != null) {
+                        handleFirestoreError(ex, OperationType.LIST, path)
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
     suspend fun ensureWalletInitialized(
         userId: String,
         displayName: String,
-        mobileNumber: String? = null
+        mobileNumber: String? = null,
+        email: String? = null
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
@@ -166,6 +281,8 @@ class TradingRepository(
             val safeName = displayName.trim().ifBlank { "Deltaa Trader" }.take(80)
             val cleanPhone = mobileNumber?.trim()?.take(20)
                 ?.takeIf { it.length in 7..20 && it.count { c -> c.isDigit() } >= 10 }
+            val cleanEmail = email?.trim()?.take(120)
+                ?.takeIf { it.length in 5..120 && it.contains("@") }
 
             db.runTransaction { tx ->
                 val ref = userDoc(uid)
@@ -174,8 +291,8 @@ class TradingRepository(
                     val payload = mutableMapOf<String, Any>(
                         "userId" to uid,
                         "displayName" to safeName,
-                        "cashBalance" to 1000.0,
-                        "totalDeposited" to 1000.0,
+                        "cashBalance" to 0.0,
+                        "totalDeposited" to 0.0,
                         "totalPayout" to 0.0,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -183,31 +300,28 @@ class TradingRepository(
                     if (cleanPhone != null) {
                         payload["kycPhone"] = cleanPhone
                     }
+                    if (cleanEmail != null) {
+                        payload["kycEmail"] = cleanEmail
+                    }
                     tx.set(ref, payload)
-
-                    val welcomeTxRef = transactionsCol(uid).document()
-                    tx.set(
-                        welcomeTxRef,
-                        mapOf(
-                            "userId" to uid,
-                            "type" to TransactionType.DEPOSIT.name,
-                            "amount" to 1000.0,
-                            "method" to "Starter Margin",
-                            "destination" to "Deltaa Trading Wallet",
-                            "referenceCode" to generateRefCode("WL"),
-                            "status" to "COMPLETED",
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
+                } else {
+                    if (cleanPhone != null && snap.getString("kycPhone").isNullOrBlank()) {
+                        tx.update(
+                            ref,
+                            mapOf(
+                                "kycPhone" to cleanPhone,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    )
-                } else if (cleanPhone != null && snap.getString("kycPhone").isNullOrBlank()) {
-                    tx.update(
-                        ref,
-                        mapOf(
-                            "kycPhone" to cleanPhone,
-                            "updatedAt" to FieldValue.serverTimestamp()
+                    } else if (cleanEmail != null && snap.getString("kycEmail").isNullOrBlank()) {
+                        tx.update(
+                            ref,
+                            mapOf(
+                                "kycEmail" to cleanEmail,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    )
+                    }
                 }
                 null
             }.await()
@@ -243,8 +357,8 @@ class TradingRepository(
                         mapOf(
                             "userId" to uid,
                             "displayName" to (auth.currentUser?.displayName?.take(80) ?: "Deltaa Trader"),
-                            "cashBalance" to 1000.0,
-                            "totalDeposited" to 1000.0,
+                            "cashBalance" to 0.0,
+                            "totalDeposited" to 0.0,
                             "totalPayout" to 0.0,
                             "kycPhone" to cleanPhone,
                             "createdAt" to FieldValue.serverTimestamp(),
@@ -295,8 +409,8 @@ class TradingRepository(
                         mapOf(
                             "userId" to uid,
                             "displayName" to cleanName,
-                            "cashBalance" to 1000.0,
-                            "totalDeposited" to 1000.0,
+                            "cashBalance" to 0.0,
+                            "totalDeposited" to 0.0,
                             "totalPayout" to 0.0,
                             "upiId" to cleanUpi,
                             "upiPayeeName" to cleanName,
@@ -321,6 +435,69 @@ class TradingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveAdminPaymentConfig(
+        userId: String,
+        upiId: String,
+        payeeName: String,
+        qrImageBase64: String?
+    ): Result<Unit> {
+        val path = "app_config/payment"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("User must be signed in with Google.")
+            check(currentUser.uid == userId) { "Signed-in user mismatch" }
+            require(isAdminEmail(currentUser.email)) {
+                "Only Admin can configure payment UPI ID & QR."
+            }
+            val cleanUpi = upiId.trim().take(80)
+            val cleanName = payeeName.trim().take(80).ifBlank { "Deltaa Exchange" }
+            val cleanQr = qrImageBase64?.trim()?.take(250_000).orEmpty()
+            val hasValidUpi = cleanUpi.length in 3..80 && cleanUpi.contains("@")
+            val hasValidQr = cleanQr.length >= 20
+            require(hasValidUpi || hasValidQr) {
+                "Enter a valid UPI ID or upload a QR image"
+            }
+
+            val configPayload = mutableMapOf<String, Any>(
+                "upiId" to cleanUpi,
+                "upiPayeeName" to cleanName,
+                "qrImageBase64" to cleanQr,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+
+            db.runTransaction { tx ->
+                val configRef = adminPaymentDoc()
+                val configSnap = tx.get(configRef)
+                val userRef = userDoc(currentUser.uid)
+                val userSnap = tx.get(userRef)
+
+                if (!configSnap.exists()) {
+                    tx.set(configRef, configPayload)
+                } else {
+                    tx.update(configRef, configPayload)
+                }
+
+                if (hasValidUpi && userSnap.exists()) {
+                    tx.update(
+                        userRef,
+                        mapOf(
+                            "upiId" to cleanUpi,
+                            "upiPayeeName" to cleanName,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -350,8 +527,8 @@ class TradingRepository(
                         mapOf(
                             "userId" to uid,
                             "displayName" to (auth.currentUser?.displayName?.take(80) ?: "Deltaa Trader"),
-                            "cashBalance" to 1000.0,
-                            "totalDeposited" to 1000.0,
+                            "cashBalance" to 0.0,
+                            "totalDeposited" to 0.0,
                             "totalPayout" to 0.0,
                             "downloadLink" to cleanLink,
                             "createdAt" to FieldValue.serverTimestamp(),
@@ -414,8 +591,8 @@ class TradingRepository(
                         mapOf(
                             "userId" to uid,
                             "displayName" to (auth.currentUser?.displayName?.take(80) ?: "Deltaa Trader"),
-                            "cashBalance" to 1000.0,
-                            "totalDeposited" to 1000.0,
+                            "cashBalance" to 0.0,
+                            "totalDeposited" to 0.0,
                             "totalPayout" to 0.0,
                             "kycEmail" to cleanEmail,
                             "kycPhone" to cleanPhone,
@@ -506,6 +683,208 @@ class TradingRepository(
                         "amount" to amount,
                         "method" to safeMethod,
                         "destination" to safeDest,
+                        "referenceCode" to refCode,
+                        "status" to "COMPLETED",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
+            Result.success(refCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitDepositRequest(
+        userId: String,
+        clientName: String,
+        clientEmail: String,
+        clientPhone: String,
+        amount: Double,
+        method: String,
+        destination: String,
+        customRefCode: String? = null
+    ): Result<String> {
+        val path = "deposit_requests"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch" }
+            require(amount in 1.0..10_000_000.0) { "Amount must be between $1 and $10,000,000" }
+            val safeName = clientName.trim().ifBlank { "Deltaa Trader" }.take(80)
+            val safeEmail = clientEmail.trim().take(120)
+            val safePhone = clientPhone.trim().take(20)
+            val safeMethod = method.trim().take(40).ifBlank { "UPI QR Scan" }
+            val safeDest = destination.trim().take(80).ifBlank { "Admin UPI" }
+            val refCode = customRefCode?.trim()?.take(32)?.takeIf { it.length >= 4 }
+                ?: generateRefCode("REQ")
+
+            val reqRef = depositRequestsCol().document()
+            reqRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "clientName" to safeName,
+                    "clientEmail" to safeEmail,
+                    "clientPhone" to safePhone,
+                    "amount" to amount,
+                    "method" to safeMethod,
+                    "destination" to safeDest,
+                    "referenceCode" to refCode,
+                    "status" to "PENDING",
+                    "creditedAmount" to 0.0,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(refCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun approveDepositRequestAndCreditClient(
+        request: DepositRequest,
+        creditAmount: Double
+    ): Result<String> {
+        val path = "deposit_requests/${request.id}"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("Admin must be signed in.")
+            require(isAdminEmail(currentUser.email)) { "Only Admin can transfer funds to clients." }
+            require(request.id.isNotBlank() && request.userId.isNotBlank()) { "Invalid deposit request" }
+            require(creditAmount in 1.0..10_000_000.0) { "Transfer amount must be between $1 and $10,000,000" }
+
+            db.runTransaction { tx ->
+                val reqRef = depositRequestsCol().document(request.id)
+                val reqSnap = tx.get(reqRef)
+                if (!reqSnap.exists() || reqSnap.getString("status") != "PENDING") {
+                    throw IllegalStateException("Deposit request is already processed.")
+                }
+
+                val walletRef = userDoc(request.userId)
+                val walletSnap = tx.get(walletRef)
+                if (!walletSnap.exists()) {
+                    throw IllegalStateException("Client wallet not initialized yet.")
+                }
+                val currentBal = walletSnap.getDouble("cashBalance") ?: 0.0
+                val currentDep = walletSnap.getDouble("totalDeposited") ?: 0.0
+
+                tx.update(
+                    reqRef,
+                    mapOf(
+                        "status" to "APPROVED",
+                        "creditedAmount" to creditAmount,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.update(
+                    walletRef,
+                    mapOf(
+                        "cashBalance" to (currentBal + creditAmount),
+                        "totalDeposited" to (currentDep + creditAmount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                val txRef = transactionsCol(request.userId).document()
+                tx.set(
+                    txRef,
+                    mapOf(
+                        "userId" to request.userId,
+                        "type" to TransactionType.DEPOSIT.name,
+                        "amount" to creditAmount,
+                        "method" to "Admin Transfer",
+                        "destination" to request.method.ifBlank { "Admin Approved" }.take(80),
+                        "referenceCode" to request.referenceCode.ifBlank { generateRefCode("ADM") }.take(32),
+                        "status" to "COMPLETED",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
+            Result.success(request.referenceCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun rejectDepositRequest(requestId: String): Result<Unit> {
+        val path = "deposit_requests/$requestId"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("Admin must be signed in.")
+            require(isAdminEmail(currentUser.email)) { "Only Admin can reject deposit requests." }
+            require(requestId.isNotBlank()) { "Invalid request ID" }
+
+            depositRequestsCol().document(requestId).update(
+                mapOf(
+                    "status" to "REJECTED",
+                    "creditedAmount" to 0.0,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminTransferFundsToClient(
+        targetUserId: String,
+        amount: Double,
+        note: String = "Admin Transfer"
+    ): Result<String> {
+        val path = "users/$targetUserId"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("Admin must be signed in.")
+            require(isAdminEmail(currentUser.email)) { "Only Admin can transfer funds to clients." }
+            require(targetUserId.isNotBlank()) { "Select a client wallet first." }
+            require(amount in 1.0..10_000_000.0) { "Transfer amount must be between $1 and $10,000,000" }
+            val safeNote = note.trim().take(80).ifBlank { "Admin Wallet Credit" }
+            val refCode = generateRefCode("ADM")
+
+            db.runTransaction { tx ->
+                val walletRef = userDoc(targetUserId)
+                val walletSnap = tx.get(walletRef)
+                if (!walletSnap.exists()) {
+                    throw IllegalStateException("Client wallet not found.")
+                }
+                val currentBal = walletSnap.getDouble("cashBalance") ?: 0.0
+                val currentDep = walletSnap.getDouble("totalDeposited") ?: 0.0
+
+                tx.update(
+                    walletRef,
+                    mapOf(
+                        "cashBalance" to (currentBal + amount),
+                        "totalDeposited" to (currentDep + amount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                val txRef = transactionsCol(targetUserId).document()
+                tx.set(
+                    txRef,
+                    mapOf(
+                        "userId" to targetUserId,
+                        "type" to TransactionType.DEPOSIT.name,
+                        "amount" to amount,
+                        "method" to "Admin Transfer",
+                        "destination" to safeNote,
                         "referenceCode" to refCode,
                         "status" to "COMPLETED",
                         "createdAt" to FieldValue.serverTimestamp(),

@@ -93,6 +93,7 @@ fun MarketsScreen(
     instruments: List<MarketInstrument>,
     portfolio: PortfolioSummary,
     connectionStatus: FeedConnectionStatus,
+    isAdmin: Boolean = false,
     onSelectMarket: (String) -> Unit,
     onTradeCoin: (symbol: String, side: OrderSide) -> Unit,
     onOpenOptions: (symbol: String) -> Unit,
@@ -138,15 +139,17 @@ fun MarketsScreen(
             ) {
                 DeltaaHeaderBrand(connectionStatus = connectionStatus)
                 Row {
-                    IconButton(
-                        onClick = onOpenShareApp,
-                        modifier = Modifier.testTag("markets_share_app_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share App & Download Link",
-                            tint = DeltaMint
-                        )
+                    if (isAdmin) {
+                        IconButton(
+                            onClick = onOpenShareApp,
+                            modifier = Modifier.testTag("markets_share_app_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share App & Download Link",
+                                tint = DeltaMint
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onRefresh,

@@ -6,6 +6,20 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+const val ADMIN_EMAIL = "sheelchandrakushwaha3@gmail.com"
+
+fun isAdminEmail(email: String?): Boolean =
+    email?.trim().equals(ADMIN_EMAIL, ignoreCase = true)
+
+@Keep
+@IgnoreExtraProperties
+data class AdminPaymentConfig(
+    val upiId: String = "",
+    val upiPayeeName: String = "",
+    val qrImageBase64: String? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 enum class PositionSide {
     LONG,
     SHORT;
@@ -152,6 +166,24 @@ data class FundTransaction(
     val destination: String = "",
     val referenceCode: String = "",
     val status: String = "COMPLETED",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DepositRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val clientName: String = "",
+    val clientEmail: String = "",
+    val clientPhone: String = "",
+    val amount: Double = 0.0,
+    val method: String = "",
+    val destination: String = "",
+    val referenceCode: String = "",
+    val status: String = "PENDING",
+    val creditedAmount: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

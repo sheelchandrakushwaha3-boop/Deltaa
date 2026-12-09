@@ -70,6 +70,8 @@ import com.example.ui.theme.TerminalSurface
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 
@@ -153,6 +155,52 @@ fun deleteCustomQrImage(context: Context, userId: String) {
     }
 }
 
+fun encodeCustomQrToBase64(context: Context, userId: String): String? {
+    val bitmap = loadCustomQrBitmap(context, userId) ?: return null
+    return encodeBitmapToBase64(bitmap)
+}
+
+fun encodeBitmapToBase64(bitmap: Bitmap): String? {
+    return try {
+        val maxSide = 360
+        val scale = minOf(
+            1f,
+            maxSide.toFloat() / bitmap.width.coerceAtLeast(1),
+            maxSide.toFloat() / bitmap.height.coerceAtLeast(1)
+        )
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else bitmap
+
+        val baos = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+        var bytes = baos.toByteArray()
+        if (bytes.size > 170_000) {
+            baos.reset()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)
+            bytes = baos.toByteArray()
+        }
+        Base64.encodeToString(bytes, Base64.NO_WRAP).takeIf { it.length <= 240_000 }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun decodeBase64QrBitmap(base64: String?): Bitmap? {
+    val clean = base64?.trim()?.takeIf { it.length >= 20 } ?: return null
+    return try {
+        val bytes = Base64.decode(clean, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun launchUpiPaymentApp(context: Context, upiUri: String): Boolean {
     return try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
@@ -172,22 +220,29 @@ fun ManageUpiQrSheet(
     userId: String,
     initialUpiId: String?,
     initialPayeeName: String?,
+    initialQrBase64: String? = null,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onSaveUpiConfig: (upiId: String, payeeName: String) -> Unit,
+    onSaveUpiConfig: (upiId: String, payeeName: String, qrBase64: String?) -> Unit,
     onQrUpdated: () -> Unit
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var upiIdInput by remember(initialUpiId) { mutableStateOf(initialUpiId ?: "") }
-    var payeeNameInput by remember(initialPayeeName) { mutableStateOf(initialPayeeName ?: "Deltaa Trader") }
+    var payeeNameInput by remember(initialPayeeName) { mutableStateOf(initialPayeeName ?: "Deltaa Exchange") }
     var qrVersion by remember { mutableIntStateOf(0) }
+    var qrRemovedExplicitly by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    val customQrBitmap = remember(userId, qrVersion) {
+    val localCustomQrBitmap = remember(userId, qrVersion) {
         loadCustomQrBitmap(context, userId)
     }
+    val remoteCustomQrBitmap = remember(initialQrBase64, qrRemovedExplicitly) {
+        if (qrRemovedExplicitly) null else decodeBase64QrBitmap(initialQrBase64)
+    }
+    val customQrBitmap = localCustomQrBitmap ?: remoteCustomQrBitmap
+
     val generatedQrBitmap = remember(upiIdInput, payeeNameInput) {
         val clean = upiIdInput.trim()
         if (clean.contains("@") && clean.length >= 3) {
@@ -202,6 +257,7 @@ fun ManageUpiQrSheet(
         if (uri != null) {
             val saved = saveCustomQrImage(context, userId, uri)
             if (saved) {
+                qrRemovedExplicitly = false
                 qrVersion++
                 onQrUpdated()
                 errorMsg = null
@@ -365,6 +421,7 @@ fun ManageUpiQrSheet(
                             OutlinedButton(
                                 onClick = {
                                     deleteCustomQrImage(context, userId)
+                                    qrRemovedExplicitly = true
                                     qrVersion++
                                     onQrUpdated()
                                 },
@@ -391,15 +448,24 @@ fun ManageUpiQrSheet(
             Button(
                 onClick = {
                     val cleanUpi = upiIdInput.trim()
-                    val cleanName = payeeNameInput.trim().ifBlank { "Deltaa Trader" }
-                    if (cleanUpi.length < 3 || !cleanUpi.contains("@")) {
-                        if (customQrBitmap != null && cleanUpi.isEmpty()) {
-                            onDismiss()
-                        } else {
+                    val cleanName = payeeNameInput.trim().ifBlank { "Deltaa Exchange" }
+                    val encodedQr = when {
+                        qrRemovedExplicitly -> ""
+                        localCustomQrBitmap != null -> encodeBitmapToBase64(localCustomQrBitmap) ?: initialQrBase64.orEmpty()
+                        else -> initialQrBase64.orEmpty()
+                    }
+                    val hasValidUpi = cleanUpi.length >= 3 && cleanUpi.contains("@")
+                    val hasValidQr = encodedQr.length >= 20
+                    when {
+                        cleanUpi.isNotEmpty() && !hasValidUpi -> {
                             errorMsg = "Please enter a valid UPI ID (example: name@okaxis)"
                         }
-                    } else {
-                        onSaveUpiConfig(cleanUpi, cleanName)
+                        !hasValidUpi && !hasValidQr -> {
+                            errorMsg = "Enter a valid UPI ID or upload a QR photo"
+                        }
+                        else -> {
+                            onSaveUpiConfig(cleanUpi, cleanName, encodedQr)
+                        }
                     }
                 },
                 enabled = !isBusy,

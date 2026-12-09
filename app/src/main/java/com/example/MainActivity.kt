@@ -78,6 +78,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.TradingRepository
 import com.example.data.model.OrderSide
+import com.example.data.model.UserWallet
+import com.example.data.model.isAdminEmail
 import com.example.data.remote.LiveMarketDataSource
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.clearPendingClientProfile
@@ -88,6 +90,7 @@ import com.example.ui.components.KycVerificationSheet
 import com.example.ui.components.ManageUpiQrSheet
 import com.example.ui.components.ShareDownloadSheet
 import com.example.ui.screens.AddFundsSheet
+import com.example.ui.screens.AdminTransferToClientSheet
 import com.example.ui.screens.MarketsScreen
 import com.example.ui.screens.OptionChainScreen
 import com.example.ui.screens.PayoutSheet
@@ -195,6 +198,7 @@ private fun DeltaaTradingTerminal(
                     marketDataSource = marketDataSource,
                     currentUserId = currentUserId,
                     currentUserName = effectiveUserName,
+                    currentUserEmail = userEmail,
                     initialClientPhone = pendingPhone
                 )
             }
@@ -215,6 +219,7 @@ private fun DeltaaTradingTerminal(
     var showShareAppSheet by remember { mutableStateOf(false) }
     var showKycSheet by remember { mutableStateOf(false) }
     var showMobileSetupSheet by remember { mutableStateOf(false) }
+    var selectedClientForTransfer by remember { mutableStateOf<UserWallet?>(null) }
     var mobilePromptHandled by remember(currentUserId) { mutableStateOf(false) }
     var qrRefreshKey by remember { mutableIntStateOf(0) }
     var kycRefreshKey by remember { mutableIntStateOf(0) }
@@ -233,6 +238,11 @@ private fun DeltaaTradingTerminal(
     val portfolio by viewModel.portfolioSummary.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
+    val isAdmin = remember(userEmail) { isAdminEmail(userEmail) }
+    val adminPaymentConfig by viewModel.adminPaymentConfig.collectAsStateWithLifecycle()
+    val myDepositRequests by viewModel.myDepositRequests.collectAsStateWithLifecycle()
+    val adminDepositRequests by viewModel.adminDepositRequests.collectAsStateWithLifecycle()
+    val adminClientWallets by viewModel.adminClientWallets.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(walletState, pendingPhone) {
@@ -351,6 +361,7 @@ private fun DeltaaTradingTerminal(
                             instruments = instruments,
                             portfolio = portfolio,
                             connectionStatus = connectionStatus,
+                            isAdmin = isAdmin,
                             onSelectMarket = { symbol ->
                                 viewModel.selectMarket(symbol)
                                 activeTab = MainTab.TRADE
@@ -367,7 +378,7 @@ private fun DeltaaTradingTerminal(
                             onRefresh = { viewModel.refreshMarket() },
                             onOpenAddFunds = { showAddFundsSheet = true },
                             onOpenPayout = { showPayoutSheet = true },
-                            onOpenShareApp = { showShareAppSheet = true }
+                            onOpenShareApp = { if (isAdmin) showShareAppSheet = true }
                         )
 
                         MainTab.TRADE -> TradeScreen(
@@ -417,16 +428,30 @@ private fun DeltaaTradingTerminal(
                             userId = currentUserId,
                             userName = effectiveUserName,
                             userEmail = userEmail,
+                            isAdmin = isAdmin,
+                            adminPaymentConfig = adminPaymentConfig,
+                            myDepositRequests = myDepositRequests,
+                            adminDepositRequests = adminDepositRequests,
+                            adminClientWallets = adminClientWallets,
                             portfolio = portfolio,
                             qrRefreshKey = qrRefreshKey,
                             kycRefreshKey = kycRefreshKey,
                             transactionsState = transactionsState,
                             onOpenAddFunds = { showAddFundsSheet = true },
                             onOpenPayout = { showPayoutSheet = true },
-                            onManageUpiQr = { showManageUpiQrSheet = true },
+                            onManageUpiQr = { if (isAdmin) showManageUpiQrSheet = true },
                             onOpenKyc = { showKycSheet = true },
                             onEditMobileNumber = { showMobileSetupSheet = true },
-                            onOpenShareApp = { showShareAppSheet = true },
+                            onOpenShareApp = { if (isAdmin) showShareAppSheet = true },
+                            onApproveDepositRequest = { req, amt ->
+                                if (isAdmin) viewModel.approveDepositRequest(req, amt)
+                            },
+                            onRejectDepositRequest = { req ->
+                                if (isAdmin) viewModel.rejectDepositRequest(req)
+                            },
+                            onOpenTransferToClient = { client ->
+                                if (isAdmin) selectedClientForTransfer = client
+                            },
                             onSignOut = {
                                 signOut(credentialManager = credentialManager, scope = scope)
                             }
@@ -440,12 +465,14 @@ private fun DeltaaTradingTerminal(
     if (showAddFundsSheet) {
         AddFundsSheet(
             userId = currentUserId,
+            isAdmin = isAdmin,
+            adminPaymentConfig = adminPaymentConfig,
             savedUpiId = portfolio.upiId,
             savedPayeeName = portfolio.upiPayeeName ?: userName,
             qrRefreshKey = qrRefreshKey,
             isBusy = isBusy,
             onDismiss = { showAddFundsSheet = false },
-            onOpenManageUpiQr = { showManageUpiQrSheet = true },
+            onOpenManageUpiQr = { if (isAdmin) showManageUpiQrSheet = true },
             onConfirmDeposit = { amount, method, destination, utrRef ->
                 viewModel.addFunds(amount, method, destination, utrRef) {
                     showAddFundsSheet = false
@@ -468,15 +495,17 @@ private fun DeltaaTradingTerminal(
         )
     }
 
-    if (showManageUpiQrSheet) {
+    if (isAdmin && showManageUpiQrSheet) {
         ManageUpiQrSheet(
             userId = currentUserId,
-            initialUpiId = portfolio.upiId,
-            initialPayeeName = portfolio.upiPayeeName ?: userName,
+            initialUpiId = adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() } ?: portfolio.upiId,
+            initialPayeeName = adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() }
+                ?: (portfolio.upiPayeeName ?: userName),
+            initialQrBase64 = adminPaymentConfig?.qrImageBase64,
             isBusy = isBusy,
             onDismiss = { showManageUpiQrSheet = false },
-            onSaveUpiConfig = { upiId, payeeName ->
-                viewModel.saveUpiConfig(upiId, payeeName) {
+            onSaveUpiConfig = { upiId, payeeName, qrBase64 ->
+                viewModel.saveAdminUpiConfig(upiId, payeeName, qrBase64) {
                     showManageUpiQrSheet = false
                 }
             },
@@ -484,7 +513,7 @@ private fun DeltaaTradingTerminal(
         )
     }
 
-    if (showShareAppSheet) {
+    if (isAdmin && showShareAppSheet) {
         ShareDownloadSheet(
             savedDownloadLink = portfolio.downloadLink,
             isBusy = isBusy,
@@ -527,6 +556,20 @@ private fun DeltaaTradingTerminal(
             onSavePhone = { phone ->
                 viewModel.saveClientPhone(phone) {
                     showMobileSetupSheet = false
+                }
+            }
+        )
+    }
+
+    val targetClient = selectedClientForTransfer
+    if (isAdmin && targetClient != null) {
+        AdminTransferToClientSheet(
+            client = targetClient,
+            isBusy = isBusy,
+            onDismiss = { selectedClientForTransfer = null },
+            onConfirmTransfer = { amount, note ->
+                viewModel.transferFundsToClient(targetClient, amount, note) {
+                    selectedClientForTransfer = null
                 }
             }
         )

@@ -4,7 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.TradingRepository
+import com.example.data.model.AdminPaymentConfig
 import com.example.data.model.Candle
+import com.example.data.model.DepositRequest
 import com.example.data.model.FeedConnectionStatus
 import com.example.data.model.FundTransaction
 import com.example.data.model.LiveMarketTrade
@@ -20,6 +22,7 @@ import com.example.data.model.PositionStatus
 import com.example.data.model.Timeframe
 import com.example.data.model.TradeOrder
 import com.example.data.model.UserWallet
+import com.example.data.model.isAdminEmail
 import com.example.data.remote.LiveMarketDataSource
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -64,8 +67,11 @@ class TradingViewModel(
     private val marketDataSource: LiveMarketDataSource,
     private val currentUserId: String,
     private val currentUserName: String,
+    private val currentUserEmail: String = "",
     private val initialClientPhone: String? = null
 ) : ViewModel() {
+
+    private val isAdmin: Boolean = isAdminEmail(currentUserEmail)
 
     val instruments: StateFlow<List<MarketInstrument>> = marketDataSource.instruments
     val activeSymbol: StateFlow<String> = marketDataSource.activeSymbol
@@ -154,6 +160,66 @@ class TradingViewModel(
             initialValue = UiState.Loading
         )
 
+    val adminPaymentConfig: StateFlow<AdminPaymentConfig?> = repository.observeAdminPaymentConfig()
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing admin payment config", firestoreError ?: error)
+            emit(null)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
+
+    val myDepositRequests: StateFlow<List<DepositRequest>> = repository.observeMyDepositRequests(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing client deposit requests", firestoreError ?: error)
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
+    val adminDepositRequests: StateFlow<List<DepositRequest>> = repository.observeAllDepositRequests()
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing admin deposit requests", firestoreError ?: error)
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
+    val adminClientWallets: StateFlow<List<UserWallet>> = repository.observeAllClientWallets()
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing client wallets", firestoreError ?: error)
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
     val portfolioSummary: StateFlow<PortfolioSummary> = combine(
         walletState,
         positionsState,
@@ -204,7 +270,12 @@ class TradingViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureWalletInitialized(currentUserId, currentUserName, initialClientPhone)
+            repository.ensureWalletInitialized(
+                userId = currentUserId,
+                displayName = currentUserName,
+                mobileNumber = initialClientPhone,
+                email = currentUserEmail
+            )
         }
         observeAndTriggerLimitOrders()
     }
@@ -408,6 +479,26 @@ class TradingViewModel(
         }
     }
 
+    fun saveAdminUpiConfig(
+        upiId: String,
+        payeeName: String,
+        qrBase64: String?,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.saveAdminPaymentConfig(currentUserId, upiId, payeeName, qrBase64)
+            _isBusy.value = false
+            result.onSuccess {
+                val label = upiId.trim().ifBlank { "Custom QR" }
+                _feedback.tryEmit("Admin Payment UPI/QR saved for all clients: $label")
+                onComplete()
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to save Admin UPI/QR")
+            }
+        }
+    }
+
     fun saveDownloadLink(downloadLink: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
@@ -474,13 +565,88 @@ class TradingViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.depositFunds(currentUserId, amount, method, destination, utrReference)
+            if (isAdmin) {
+                val result = repository.depositFunds(currentUserId, amount, method, destination, utrReference)
+                _isBusy.value = false
+                result.onSuccess { refCode ->
+                    _feedback.tryEmit("Added $${String.format("%.2f", amount)} • Ref $refCode")
+                    onComplete(refCode)
+                }.onFailure { err ->
+                    _feedback.tryEmit(err.message ?: "Deposit failed")
+                }
+            } else {
+                val wallet = (walletState.value as? UiState.Success)?.data
+                val result = repository.submitDepositRequest(
+                    userId = currentUserId,
+                    clientName = wallet?.displayName?.takeIf { it.isNotBlank() } ?: currentUserName,
+                    clientEmail = currentUserEmail.ifBlank { wallet?.kycEmail.orEmpty() },
+                    clientPhone = wallet?.kycPhone ?: initialClientPhone.orEmpty(),
+                    amount = amount,
+                    method = method,
+                    destination = destination,
+                    customRefCode = utrReference
+                )
+                _isBusy.value = false
+                result.onSuccess { refCode ->
+                    _feedback.tryEmit(
+                        "Deposit request $${String.format("%.2f", amount)} sent • Admin verify karke wallet mein add karega"
+                    )
+                    onComplete(refCode)
+                }.onFailure { err ->
+                    _feedback.tryEmit(err.message ?: "Deposit request failed")
+                }
+            }
+        }
+    }
+
+    fun approveDepositRequest(
+        request: DepositRequest,
+        transferAmount: Double
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.approveDepositRequestAndCreditClient(request, transferAmount)
+            _isBusy.value = false
+            result.onSuccess {
+                _feedback.tryEmit(
+                    "Transferred $${String.format("%.2f", transferAmount)} to ${request.clientName}'s wallet"
+                )
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Transfer failed")
+            }
+        }
+    }
+
+    fun rejectDepositRequest(request: DepositRequest) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.rejectDepositRequest(request.id)
+            _isBusy.value = false
+            result.onSuccess {
+                _feedback.tryEmit("Rejected deposit request from ${request.clientName}")
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to reject request")
+            }
+        }
+    }
+
+    fun transferFundsToClient(
+        client: UserWallet,
+        amount: Double,
+        note: String,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminTransferFundsToClient(client.userId, amount, note)
             _isBusy.value = false
             result.onSuccess { refCode ->
-                _feedback.tryEmit("Added $${String.format("%.2f", amount)} • Ref $refCode")
-                onComplete(refCode)
+                _feedback.tryEmit(
+                    "Transferred $${String.format("%.2f", amount)} to ${client.displayName} • Ref $refCode"
+                )
+                onComplete()
             }.onFailure { err ->
-                _feedback.tryEmit(err.message ?: "Deposit failed")
+                _feedback.tryEmit(err.message ?: "Client transfer failed")
             }
         }
     }

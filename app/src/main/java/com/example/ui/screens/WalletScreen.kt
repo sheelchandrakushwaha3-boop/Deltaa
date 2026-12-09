@@ -70,12 +70,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Send
+import com.example.data.model.AdminPaymentConfig
+import com.example.data.model.DepositRequest
 import com.example.data.model.FundTransaction
 import com.example.data.model.TransactionType
+import com.example.data.model.UserWallet
 import com.example.ui.components.Formatters
 import com.example.ui.components.KycDocType
 import com.example.ui.components.USDT_TO_INR_RATE
 import com.example.ui.components.buildUpiPaymentUri
+import com.example.ui.components.decodeBase64QrBitmap
 import com.example.ui.components.generateUpiQrBitmap
 import com.example.ui.components.launchUpiPaymentApp
 import com.example.ui.components.loadCustomQrBitmap
@@ -104,6 +112,11 @@ fun WalletScreen(
     userId: String,
     userName: String,
     userEmail: String,
+    isAdmin: Boolean = false,
+    adminPaymentConfig: AdminPaymentConfig? = null,
+    myDepositRequests: List<DepositRequest> = emptyList(),
+    adminDepositRequests: List<DepositRequest> = emptyList(),
+    adminClientWallets: List<UserWallet> = emptyList(),
     portfolio: PortfolioSummary,
     qrRefreshKey: Int,
     kycRefreshKey: Int,
@@ -114,11 +127,14 @@ fun WalletScreen(
     onOpenKyc: () -> Unit,
     onEditMobileNumber: () -> Unit,
     onOpenShareApp: () -> Unit,
+    onApproveDepositRequest: (DepositRequest, Double) -> Unit = { _, _ -> },
+    onRejectDepositRequest: (DepositRequest) -> Unit = {},
+    onOpenTransferToClient: (UserWallet) -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val customQrBitmap = remember(userId, qrRefreshKey) {
-        loadCustomQrBitmap(context, userId)
+    val customQrBitmap = remember(userId, qrRefreshKey, adminPaymentConfig?.qrImageBase64) {
+        loadCustomQrBitmap(context, userId) ?: decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
     }
     val hasAadhaarLocal = remember(userId, kycRefreshKey) {
         loadKycBitmap(context, userId, KycDocType.AADHAAR) != null
@@ -127,13 +143,31 @@ fun WalletScreen(
         loadKycBitmap(context, userId, KycDocType.LIVE_PHOTO) != null
     }
     val kycSubmitted = portfolio.kycStatus == "SUBMITTED" || portfolio.kycStatus == "VERIFIED"
-    val generatedPreview = remember(portfolio.upiId, portfolio.upiPayeeName) {
-        val id = portfolio.upiId?.trim().orEmpty()
+    val adminUpiId = adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() } ?: portfolio.upiId
+    val adminPayee = adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: (portfolio.upiPayeeName ?: userName)
+    val generatedPreview = remember(adminUpiId, adminPayee) {
+        val id = adminUpiId?.trim().orEmpty()
         if (id.contains("@") && id.length >= 3) {
-            generateUpiQrBitmap(buildUpiPaymentUri(id, portfolio.upiPayeeName ?: userName), 220)
+            generateUpiQrBitmap(buildUpiPaymentUri(id, adminPayee), 220)
         } else null
     }
     val previewQr = customQrBitmap ?: generatedPreview
+    var clientSearchQuery by remember { mutableStateOf("") }
+    val pendingAdminRequests = remember(adminDepositRequests) {
+        adminDepositRequests.filter { it.status == "PENDING" }
+    }
+    val clientWalletsOnly = remember(adminClientWallets, userId, clientSearchQuery) {
+        val q = clientSearchQuery.trim().lowercase()
+        adminClientWallets
+            .filter { it.userId != userId }
+            .filter { w ->
+                q.isEmpty() ||
+                    w.displayName.lowercase().contains(q) ||
+                    w.kycPhone.orEmpty().lowercase().contains(q) ||
+                    w.kycEmail.orEmpty().lowercase().contains(q) ||
+                    w.userId.lowercase().contains(q)
+            }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -292,87 +326,89 @@ fun WalletScreen(
             }
         }
 
-        // Saved UPI ID & QR Payment Setup Card
-        item {
-            Surface(
-                color = TerminalCard,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
-            ) {
-                Row(
+        // Saved UPI ID & QR Payment Setup Card (Admin Only)
+        if (isAdmin) {
+            item {
+                Surface(
+                    color = TerminalCard,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (previewQr != null) Color.White else TerminalElevated)
-                                .border(1.dp, TerminalBorder, RoundedCornerShape(10.dp))
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            if (previewQr != null) {
-                                Image(
-                                    bitmap = previewQr.asImageBitmap(),
-                                    contentDescription = "Saved UPI QR",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (previewQr != null) Color.White else TerminalElevated)
+                                    .border(1.dp, TerminalBorder, RoundedCornerShape(10.dp))
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (previewQr != null) {
+                                    Image(
+                                        bitmap = previewQr.asImageBitmap(),
+                                        contentDescription = "Saved UPI QR",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.QrCode2,
+                                        contentDescription = "UPI QR Setup",
+                                        tint = DeltaMint,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "ADMIN UPI ID & QR PAYMENT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeltaMint
                                 )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.QrCode2,
-                                    contentDescription = "UPI QR Setup",
-                                    tint = DeltaMint,
-                                    modifier = Modifier.size(28.dp)
+                                Text(
+                                    text = adminUpiId?.takeIf { it.isNotBlank() } ?: "No UPI ID added yet",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    text = if (customQrBitmap != null) {
+                                        "Custom QR photo synced to clients"
+                                    } else if (!adminUpiId.isNullOrBlank()) {
+                                        "Scannable UPI QR ready for clients"
+                                    } else {
+                                        "Add Admin UPI ID or upload QR for client deposits"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary
                                 )
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "UPI ID & QR PAYMENT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeltaMint
-                            )
-                            Text(
-                                text = portfolio.upiId?.takeIf { it.isNotBlank() } ?: "No UPI ID added yet",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = if (customQrBitmap != null) {
-                                    "Custom QR photo attached"
-                                } else if (!portfolio.upiId.isNullOrBlank()) {
-                                    "Scannable UPI QR ready"
-                                } else {
-                                    "Add UPI ID or upload QR for deposits & payouts"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
+                        OutlinedButton(
+                            onClick = onManageUpiQr,
+                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("manage_upi_qr_button")
+                        ) {
+                            Text(if (adminUpiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit")
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onManageUpiQr,
-                        border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("manage_upi_qr_button")
-                    ) {
-                        Text(if (portfolio.upiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit")
                     }
                 }
             }
@@ -472,72 +508,184 @@ fun WalletScreen(
             }
         }
 
-        // Share App & Client APK Download Link Card
-        item {
-            Surface(
-                color = TerminalCard,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
-            ) {
-                Row(
+        // Share App & Client APK Download Link Card (Admin Only)
+        if (isAdmin) {
+            item {
+                Surface(
+                    color = TerminalCard,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(DeltaMintContainer)
-                                .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share App & Download Link",
-                                tint = DeltaMint,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(DeltaMintContainer)
+                                    .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share App & Download Link",
+                                    tint = DeltaMint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "CLIENT SHARE & APK LINK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeltaMint
+                                )
+                                Text(
+                                    text = "Share Deltaa Exchange with Clients",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    text = "Get share link, download link & QR code",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary
+                                )
+                            }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "CLIENT SHARE & APK LINK",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeltaMint
-                            )
-                            Text(
-                                text = "Share Deltaa Exchange with Clients",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = "Get share link, download link & QR code",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
+                        Button(
+                            onClick = onOpenShareApp,
+                            colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("wallet_share_app_button")
+                        ) {
+                            Text("Share / Link", fontWeight = FontWeight.Bold)
                         }
-                    }
-
-                    Button(
-                        onClick = onOpenShareApp,
-                        colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("wallet_share_app_button")
-                    ) {
-                        Text("Share / Link", fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        }
+
+        // Admin Only: Pending Client Deposit Requests & Client Wallets Fund Transfer
+        if (isAdmin) {
+            item {
+                Text(
+                    text = "ADMIN: CLIENT DEPOSIT REQUESTS (${pendingAdminRequests.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (pendingAdminRequests.isNotEmpty()) DeltaAmber else InkMuted,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
+            if (pendingAdminRequests.isEmpty()) {
+                item {
+                    Surface(
+                        color = TerminalCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+                    ) {
+                        Text(
+                            text = "No pending client deposit requests right now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            } else {
+                items(pendingAdminRequests, key = { "req_${it.id}" }) { req ->
+                    AdminDepositRequestCard(
+                        request = req,
+                        onApprove = { amt -> onApproveDepositRequest(req, amt) },
+                        onReject = { onRejectDepositRequest(req) }
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    text = "ADMIN: CLIENT IDS & WALLET TRANSFER (${clientWalletsOnly.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeltaMint,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = clientSearchQuery,
+                    onValueChange = { clientSearchQuery = it },
+                    placeholder = {
+                        Text("Search client by mobile, name or email...", color = InkMuted)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaMint)
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DeltaMint,
+                        unfocusedBorderColor = TerminalBorder,
+                        focusedTextColor = InkPrimary,
+                        unfocusedTextColor = InkPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_client_search_input")
+                )
+            }
+
+            if (clientWalletsOnly.isEmpty()) {
+                item {
+                    Surface(
+                        color = TerminalCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+                    ) {
+                        Text(
+                            text = "Clients who sign in via your shared link appear here with $0.00 balance ready for fund transfer.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            } else {
+                items(clientWalletsOnly, key = { "client_${it.userId}" }) { client ->
+                    AdminClientWalletRow(
+                        client = client,
+                        onTransferClick = { onOpenTransferToClient(client) }
+                    )
+                }
+            }
+        } else if (myDepositRequests.isNotEmpty()) {
+            item {
+                Text(
+                    text = "MY DEPOSIT REQUESTS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeltaAmber,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            items(myDepositRequests, key = { "myreq_${it.id}" }) { req ->
+                ClientDepositRequestRow(request = req)
             }
         }
 
@@ -700,6 +848,8 @@ private fun TransactionRow(tx: FundTransaction) {
 @Composable
 fun AddFundsSheet(
     userId: String,
+    isAdmin: Boolean = false,
+    adminPaymentConfig: AdminPaymentConfig? = null,
     savedUpiId: String?,
     savedPayeeName: String?,
     qrRefreshKey: Int,
@@ -712,9 +862,20 @@ fun AddFundsSheet(
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var amountText by remember { mutableStateOf("100") }
+    val effectiveSavedUpi = if (isAdmin) {
+        adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() } ?: savedUpiId
+    } else {
+        adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() }
+    }
+    val effectivePayeeName = if (isAdmin) {
+        adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: savedPayeeName
+    } else {
+        adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: "Deltaa Exchange"
+    }
+
+    var amountText by remember { mutableStateOf(if (isAdmin) "100" else "1000") }
     var selectedMethod by remember { mutableStateOf("UPI QR Scan") }
-    var upiInput by remember(savedUpiId) { mutableStateOf(savedUpiId ?: "") }
+    var upiInput by remember(effectiveSavedUpi) { mutableStateOf(effectiveSavedUpi ?: "") }
     var destinationText by remember { mutableStateOf("HDFC / IMPS Bank") }
     var utrText by remember { mutableStateOf("") }
     var infoMsg by remember { mutableStateOf<String?>(null) }
@@ -726,11 +887,19 @@ fun AddFundsSheet(
     val amountUsdt = amountText.toDoubleOrNull() ?: 0.0
     val amountInr = amountUsdt * USDT_TO_INR_RATE
 
-    val customQrBitmap = remember(userId, qrRefreshKey) {
-        loadCustomQrBitmap(context, userId)
+    val customQrBitmap = remember(userId, qrRefreshKey, isAdmin, adminPaymentConfig?.qrImageBase64) {
+        if (isAdmin) {
+            loadCustomQrBitmap(context, userId) ?: decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
+        } else {
+            decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
+        }
     }
-    val activeUpi = upiInput.trim().ifBlank { savedUpiId?.trim().orEmpty() }
-    val activePayee = savedPayeeName?.trim().orEmpty().ifBlank { "Deltaa Exchange" }
+    val activeUpi = if (isAdmin) {
+        upiInput.trim().ifBlank { effectiveSavedUpi?.trim().orEmpty() }
+    } else {
+        effectiveSavedUpi?.trim().orEmpty()
+    }
+    val activePayee = effectivePayeeName?.trim().orEmpty().ifBlank { "Deltaa Exchange" }
     val upiUri = remember(activeUpi, activePayee, amountInr) {
         if (activeUpi.contains("@") && activeUpi.length >= 3) {
             buildUpiPaymentUri(activeUpi, activePayee, amountInr.takeIf { it > 0.0 })
@@ -764,8 +933,27 @@ fun AddFundsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Add Funds to Wallet", style = MaterialTheme.typography.headlineSmall, color = InkPrimary)
-                TextButton(onClick = onOpenManageUpiQr) {
-                    Text("Setup UPI / QR", color = DeltaMint, fontWeight = FontWeight.SemiBold)
+                if (isAdmin) {
+                    TextButton(onClick = onOpenManageUpiQr) {
+                        Text("Setup UPI / QR", color = DeltaMint, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            if (!isAdmin) {
+                Surface(
+                    color = DeltaMintContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = "Pay karke UTR/Ref submit karein — Admin verify karke turant aapke wallet mein balance transfer karega.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeltaMint,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -799,7 +987,7 @@ fun AddFundsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("50", "100", "500", "1000").forEach { preset ->
+                listOf("100", "500", "1000", "5000").forEach { preset ->
                     Surface(
                         color = TerminalElevated,
                         shape = RoundedCornerShape(8.dp),
@@ -851,22 +1039,48 @@ fun AddFundsSheet(
             }
 
             if (isUpiFlow) {
-                OutlinedTextField(
-                    value = upiInput,
-                    onValueChange = { upiInput = it; errorMsg = null },
-                    label = { Text("UPI ID (e.g. name@okaxis / merchant@ybl)", color = InkSecondary) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = DeltaMint,
-                        unfocusedBorderColor = TerminalBorder,
-                        focusedTextColor = InkPrimary,
-                        unfocusedTextColor = InkPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("deposit_upi_id_input")
-                )
+                if (isAdmin) {
+                    OutlinedTextField(
+                        value = upiInput,
+                        onValueChange = { upiInput = it; errorMsg = null },
+                        label = { Text("Admin UPI ID (e.g. name@okaxis / merchant@ybl)", color = InkSecondary) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DeltaMint,
+                            unfocusedBorderColor = TerminalBorder,
+                            focusedTextColor = InkPrimary,
+                            unfocusedTextColor = InkPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("deposit_upi_id_input")
+                    )
+                } else if (activeUpi.isNotBlank()) {
+                    Surface(
+                        color = TerminalCard,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, TerminalBorder, RoundedCornerShape(12.dp))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "ADMIN PAYMENT UPI (${activePayee.uppercase()})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeltaMint
+                            )
+                            Text(
+                                text = activeUpi,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkPrimary
+                            )
+                        }
+                    }
+                }
 
                 // Scannable QR Card + Direct UPI App Launcher
                 Surface(
@@ -904,7 +1118,7 @@ fun AddFundsSheet(
                                     contentScale = ContentScale.Fit
                                 )
                             }
-                        } else {
+                        } else if (isAdmin) {
                             Text(
                                 text = "Enter your UPI ID above or upload a QR photo to generate your payment QR.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -921,6 +1135,13 @@ fun AddFundsSheet(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Add UPI ID or Upload QR Photo")
                             }
+                        } else {
+                            Text(
+                                text = "Admin payment QR/UPI abhi set nahi hai. Please select IMPS / Bank or USDT TRC-20, ya Admin se contact karein.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                                textAlign = TextAlign.Center
+                            )
                         }
 
                         if (activeUpi.contains("@")) {
@@ -1020,7 +1241,11 @@ fun AddFundsSheet(
                     }
                     when {
                         amt < 1.0 -> errorMsg = "Enter a valid deposit amount ($1.00 minimum)"
-                        isUpiFlow && dest.isBlank() -> errorMsg = "Enter a UPI ID or upload a QR photo first"
+                        isUpiFlow && dest.isBlank() -> errorMsg = if (isAdmin) {
+                            "Enter a UPI ID or upload a QR photo first"
+                        } else {
+                            "Admin payment UPI/QR is not set yet. Use IMPS / USDT."
+                        }
                         !isUpiFlow && dest.length < 2 -> errorMsg = "Enter a valid payment source"
                         else -> onConfirmDeposit(amt, selectedMethod, dest, utrText.trim().takeIf { it.isNotBlank() })
                     }
@@ -1036,7 +1261,391 @@ fun AddFundsSheet(
                 if (isBusy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
                 } else {
-                    Text("Verify Payment & Credit Funds", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isAdmin) "Credit Admin Wallet" else "Submit Deposit Request to Admin",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun AdminDepositRequestCard(
+    request: DepositRequest,
+    onApprove: (Double) -> Unit,
+    onReject: () -> Unit
+) {
+    var transferAmountText by remember(request.id, request.amount) {
+        mutableStateOf(
+            if (request.amount % 1.0 == 0.0) request.amount.toInt().toString()
+            else String.format(Locale.US, "%.2f", request.amount)
+        )
+    }
+    var err by remember { mutableStateOf<String?>(null) }
+
+    Surface(
+        color = TerminalCard,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, DeltaAmber.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = request.clientName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = buildString {
+                            if (request.clientPhone.isNotBlank()) append("${request.clientPhone} • ")
+                            append(request.clientEmail.ifBlank { request.userId.take(10) })
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
+                Surface(color = DeltaAmberContainer, shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        text = "PENDING",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeltaAmber,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Requested: ${Formatters.formatUsd(request.amount)} • ${request.method} • Ref: ${request.referenceCode}",
+                style = MaterialTheme.typography.bodySmall,
+                color = DeltaMint
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = transferAmountText,
+                    onValueChange = { transferAmountText = it; err = null },
+                    label = { Text("Transfer USD", color = InkSecondary) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DeltaMint,
+                        unfocusedBorderColor = TerminalBorder,
+                        focusedTextColor = InkPrimary,
+                        unfocusedTextColor = InkPrimary
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+
+                Surface(
+                    color = DeltaMintContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DeltaMint),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { transferAmountText = "1000"; err = null }
+                ) {
+                    Text(
+                        text = "$1000",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DeltaMint,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                    )
+                }
+            }
+
+            if (err != null) {
+                Text(err ?: "", style = MaterialTheme.typography.bodySmall, color = DeltaCrimson)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onReject,
+                    border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(0.4f)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Reject", modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Reject")
+                }
+
+                Button(
+                    onClick = {
+                        val amt = transferAmountText.toDoubleOrNull() ?: 0.0
+                        if (amt < 1.0) {
+                            err = "Enter valid amount"
+                        } else {
+                            onApprove(amt)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(0.6f)
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = "Approve", modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Approve & Transfer", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminClientWalletRow(
+    client: UserWallet,
+    onTransferClick: () -> Unit
+) {
+    Surface(
+        color = TerminalCard,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = client.displayName.ifBlank { "Deltaa Client" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = InkPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = buildString {
+                        append(client.kycPhone?.takeIf { it.isNotBlank() } ?: "No Mobile")
+                        val mail = client.kycEmail?.takeIf { it.isNotBlank() }
+                        if (mail != null) append(" • $mail")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+                Text(
+                    text = "Wallet Balance: ${Formatters.formatUsd(client.cashBalance)}",
+                    style = MonoPriceStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    color = DeltaMint
+                )
+            }
+
+            Button(
+                onClick = onTransferClick,
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("admin_transfer_client_${client.userId}")
+            ) {
+                Icon(Icons.Default.Send, contentDescription = "Transfer", modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Transfer", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClientDepositRequestRow(request: DepositRequest) {
+    val (accent, container, statusLabel) = when (request.status) {
+        "APPROVED" -> Triple(DeltaMint, DeltaMintContainer, "CREDITED ${Formatters.formatUsd(request.creditedAmount)}")
+        "REJECTED" -> Triple(DeltaCrimson, DeltaCrimsonContainer, "REJECTED")
+        else -> Triple(DeltaAmber, DeltaAmberContainer, "PENDING ADMIN")
+    }
+    Surface(
+        color = TerminalCard,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "${Formatters.formatUsd(request.amount)} • ${request.method}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = InkPrimary
+                )
+                Text(
+                    text = "Ref: ${request.referenceCode} • ${Formatters.formatTimestamp(request.createdAt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+            }
+            Surface(color = container, shape = RoundedCornerShape(6.dp)) {
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminTransferToClientSheet(
+    client: UserWallet,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmTransfer: (amount: Double, note: String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var amountText by remember { mutableStateOf("1000") }
+    var noteText by remember { mutableStateOf("Admin Wallet Credit") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = TerminalSurface,
+        contentColor = InkPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Transfer Funds to Client",
+                style = MaterialTheme.typography.headlineSmall,
+                color = InkPrimary
+            )
+            Text(
+                text = "${client.displayName} • ${client.kycPhone ?: client.kycEmail ?: client.userId}",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkSecondary
+            )
+            Text(
+                text = "Current Balance: ${Formatters.formatUsd(client.cashBalance)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = DeltaMint
+            )
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it; errorMsg = null },
+                label = { Text("Transfer Amount (USDT)", color = InkSecondary) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DeltaMint,
+                    unfocusedBorderColor = TerminalBorder,
+                    focusedTextColor = InkPrimary,
+                    unfocusedTextColor = InkPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_transfer_amount_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("100", "500", "1000", "5000").forEach { preset ->
+                    Surface(
+                        color = TerminalElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TerminalBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { amountText = preset; errorMsg = null }
+                    ) {
+                        Text(
+                            text = "+$$preset",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DeltaMint,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = noteText,
+                onValueChange = { noteText = it },
+                label = { Text("Note / Reference", color = InkSecondary) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DeltaMint,
+                    unfocusedBorderColor = TerminalBorder,
+                    focusedTextColor = InkPrimary,
+                    unfocusedTextColor = InkPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (errorMsg != null) {
+                Text(errorMsg ?: "", color = DeltaCrimson, style = MaterialTheme.typography.bodySmall)
+            }
+
+            Button(
+                onClick = {
+                    val amt = amountText.toDoubleOrNull() ?: 0.0
+                    if (amt < 1.0) {
+                        errorMsg = "Enter a valid transfer amount ($1.00 minimum)"
+                    } else {
+                        onConfirmTransfer(amt, noteText.trim().ifBlank { "Admin Wallet Credit" })
+                    }
+                },
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("confirm_admin_client_transfer_button")
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
+                } else {
+                    Text("Transfer to Client Wallet", fontWeight = FontWeight.Bold)
                 }
             }
 

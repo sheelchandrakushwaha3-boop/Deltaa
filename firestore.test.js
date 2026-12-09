@@ -433,3 +433,225 @@ test("Transactions: immutable ledger create succeeds; update and delete fail", a
       .get()
   );
 });
+
+test("Admin payment config: Admin (verified email) can write; unverified/client cannot write; signed-in client can get", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const clientDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "client@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const spoofedAdminDb = testEnv
+    .authenticatedContext("spoof_uid", {
+      email: "sheelchandrakushwaha3@gmail.com",
+      email_verified: false,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_01", {
+      email: "SheelChandraKushwaha3@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const past = new Date(Date.now() - 2000);
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("app_config").doc("payment").get());
+  await assertFails(
+    unauthDb.collection("app_config").doc("payment").set({
+      upiId: "rogue@upi",
+      upiPayeeName: "Rogue",
+      updatedAt: past,
+    })
+  );
+
+  // Non-admin client cannot create or update Admin payment config
+  await assertFails(
+    clientDb.collection("app_config").doc("payment").set({
+      upiId: "client@upi",
+      upiPayeeName: "Client",
+      updatedAt: past,
+    })
+  );
+
+  // Unverified admin email spoof must be rejected
+  await assertFails(
+    spoofedAdminDb.collection("app_config").doc("payment").set({
+      upiId: "spoof@upi",
+      upiPayeeName: "Spoof",
+      updatedAt: past,
+    })
+  );
+
+  // Verified Admin can create payment config
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("payment").set({
+      upiId: "deltaa.admin@okaxis",
+      upiPayeeName: "Deltaa Exchange Official",
+      qrImageBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+      updatedAt: past,
+    })
+  );
+
+  // Signed-in client CAN read app_config/payment, but CANNOT list app_config or update payment
+  await assertSucceeds(clientDb.collection("app_config").doc("payment").get());
+  await assertFails(clientDb.collection("app_config").get());
+  await assertFails(
+    clientDb.collection("app_config").doc("payment").update({
+      upiId: "hijack@upi",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin cannot inject ghost fields or write other doc IDs under app_config
+  await assertFails(
+    adminDb.collection("app_config").doc("other").set({
+      upiId: "deltaa.admin@okaxis",
+      upiPayeeName: "Deltaa",
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("payment").update({
+      upiId: "deltaa.admin@okaxis",
+      extraSecret: "hacked",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Admin valid update succeeds
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("payment").update({
+      upiId: "deltaa.pay@ybl",
+      upiPayeeName: "Deltaa Desk",
+      qrImageBase64: "",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+});
+
+test("Deposit requests & Admin wallet transfer: client starts at $0, submits request, Admin approves/credits", async () => {
+  const clientDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "client@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_01", {
+      email: "sheelchandrakushwaha3@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const past = new Date(Date.now() - 5000);
+
+  // Client initializes wallet with $0.00 balance
+  await assertSucceeds(
+    clientDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Client One",
+      cashBalance: 0.0,
+      totalDeposited: 0.0,
+      totalPayout: 0.0,
+      kycEmail: "client@example.com",
+      kycPhone: "+919876543210",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Non-admin cannot list all users or read Alice's wallet
+  await assertFails(bobDb.collection("users").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+
+  // Client submits a PENDING deposit request
+  await assertSucceeds(
+    clientDb.collection("deposit_requests").doc("req_001").set({
+      userId: ALICE_UID,
+      clientName: "Client One",
+      clientEmail: "client@example.com",
+      clientPhone: "+919876543210",
+      amount: 1000.0,
+      method: "UPI QR Scan",
+      destination: "deltaa.admin@okaxis",
+      referenceCode: "UTR429018472910",
+      status: "PENDING",
+      creditedAmount: 0.0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Client cannot self-approve or spoof already APPROVED status
+  await assertFails(
+    clientDb.collection("deposit_requests").doc("req_001").update({
+      status: "APPROVED",
+      creditedAmount: 1000.0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    clientDb.collection("deposit_requests").doc("req_bad").set({
+      userId: ALICE_UID,
+      clientName: "Client One",
+      clientEmail: "client@example.com",
+      clientPhone: "+919876543210",
+      amount: 1000.0,
+      method: "UPI QR Scan",
+      destination: "deltaa.admin@okaxis",
+      referenceCode: "UTR999999",
+      status: "APPROVED",
+      creditedAmount: 1000.0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Client CAN query their own deposit requests; unfiltered list fails for non-admin
+  await assertSucceeds(
+    clientDb.collection("deposit_requests").where("userId", "==", ALICE_UID).get()
+  );
+  await assertFails(clientDb.collection("deposit_requests").get());
+  await assertFails(bobDb.collection("deposit_requests").doc("req_001").get());
+
+  // Admin CAN list users & deposit requests, approve request, credit Alice's wallet, and write ledger tx
+  await assertSucceeds(adminDb.collection("users").get());
+  await assertSucceeds(adminDb.collection("deposit_requests").orderBy("createdAt", "desc").get());
+
+  await assertSucceeds(
+    adminDb.collection("deposit_requests").doc("req_001").update({
+      status: "APPROVED",
+      creditedAmount: 1000.0,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).update({
+      cashBalance: 1000.0,
+      totalDeposited: 1000.0,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_admin_1").set({
+      userId: ALICE_UID,
+      type: "DEPOSIT",
+      amount: 1000.0,
+      method: "Admin Transfer",
+      destination: "UPI QR Scan",
+      referenceCode: "UTR429018472910",
+      status: "COMPLETED",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+});
