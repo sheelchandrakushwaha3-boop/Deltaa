@@ -59,7 +59,8 @@ data class PortfolioSummary(
     val kycPhone: String? = null,
     val kycAadhaarAttached: Boolean = false,
     val kycLivePhotoAttached: Boolean = false,
-    val kycStatus: String? = null
+    val kycStatus: String? = null,
+    val kycUpdatedAtMillis: Long? = null
 )
 
 class TradingViewModel(
@@ -253,7 +254,8 @@ class TradingViewModel(
             kycPhone = wallet?.kycPhone,
             kycAadhaarAttached = wallet?.kycAadhaarAttached ?: false,
             kycLivePhotoAttached = wallet?.kycLivePhotoAttached ?: false,
-            kycStatus = wallet?.kycStatus
+            kycStatus = wallet?.kycStatus,
+            kycUpdatedAtMillis = wallet?.updatedAt?.toDate()?.time
         )
     }.stateIn(
         scope = viewModelScope,
@@ -268,6 +270,7 @@ class TradingViewModel(
     val feedback: SharedFlow<String> = _feedback.asSharedFlow()
 
     private val fillingLimitOrderIds = mutableSetOf<String>()
+    private var kycVerifyTriggered = false
 
     init {
         viewModelScope.launch {
@@ -556,10 +559,24 @@ class TradingViewModel(
             )
             _isBusy.value = false
             result.onSuccess {
-                _feedback.tryEmit("KYC details submitted successfully")
+                kycVerifyTriggered = false
+                _feedback.tryEmit("KYC submitted! 10 minutes baad KYC VERIFIED show hoga.")
                 onComplete()
             }.onFailure { err ->
                 _feedback.tryEmit(err.message ?: "Failed to save KYC details")
+            }
+        }
+    }
+
+    fun markKycVerifiedAfterDelay() {
+        if (kycVerifyTriggered) return
+        kycVerifyTriggered = true
+        viewModelScope.launch {
+            val result = repository.markKycVerified(currentUserId)
+            result.onSuccess {
+                _feedback.tryEmit("KYC Verified! Aapka account ab verified ho gaya hai.")
+            }.onFailure {
+                kycVerifyTriggered = false
             }
         }
     }
@@ -667,7 +684,9 @@ class TradingViewModel(
             val result = repository.payoutFunds(currentUserId, amount, method, destination)
             _isBusy.value = false
             result.onSuccess { refCode ->
-                _feedback.tryEmit("Payout $${String.format("%.2f", amount)} sent • Ref $refCode")
+                _feedback.tryEmit(
+                    "Withdrawal $${String.format("%.2f", amount)} submitted • Ref $refCode • Payout within 24 hours"
+                )
                 onComplete(refCode)
             }.onFailure { err ->
                 _feedback.tryEmit(err.message ?: "Payout failed")

@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,6 +92,8 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.KycVerificationSheet
 import com.example.ui.components.ManageUpiQrSheet
 import com.example.ui.components.ShareDownloadSheet
+import com.example.ui.components.recordKycSubmittedTime
+import com.example.ui.components.resolveKycDisplayState
 import com.example.ui.components.shareApkFileWithClient
 import com.example.ui.screens.AddFundsSheet
 import com.example.ui.screens.AdminTransferToClientSheet
@@ -117,6 +120,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class MainTab(
@@ -229,6 +233,9 @@ private fun DeltaaTradingTerminal(
     var mobilePromptHandled by remember(currentUserId) { mutableStateOf(false) }
     var qrRefreshKey by remember { mutableIntStateOf(0) }
     var kycRefreshKey by remember { mutableIntStateOf(0) }
+    var openHistorySignal by remember { mutableIntStateOf(0) }
+    var submittedPayoutRef by remember { mutableStateOf<String?>(null) }
+    var kycNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val instruments by viewModel.instruments.collectAsStateWithLifecycle()
     val activeInstrument by viewModel.activeInstrument.collectAsStateWithLifecycle()
@@ -259,6 +266,42 @@ private fun DeltaaTradingTerminal(
             val missingEmail = loaded.kycEmail.isNullOrBlank() && pendingEmail.isNullOrBlank() && userEmail.isBlank()
             if (!isAdmin && (missingPhone || missingEmail)) {
                 showMobileSetupSheet = true
+            }
+        }
+    }
+
+    val kycState = remember(
+        currentUserId,
+        portfolio.kycStatus,
+        portfolio.kycUpdatedAtMillis,
+        kycNowMillis
+    ) {
+        resolveKycDisplayState(
+            context = context,
+            userId = currentUserId,
+            kycStatus = portfolio.kycStatus,
+            kycUpdatedAtMillis = portfolio.kycUpdatedAtMillis,
+            nowMillis = kycNowMillis
+        )
+    }
+
+    LaunchedEffect(portfolio.kycStatus, portfolio.kycUpdatedAtMillis, currentUserId) {
+        if (portfolio.kycStatus == "SUBMITTED") {
+            while (true) {
+                val now = System.currentTimeMillis()
+                kycNowMillis = now
+                val current = resolveKycDisplayState(
+                    context = context,
+                    userId = currentUserId,
+                    kycStatus = portfolio.kycStatus,
+                    kycUpdatedAtMillis = portfolio.kycUpdatedAtMillis,
+                    nowMillis = now
+                )
+                if (current.isVerified) {
+                    viewModel.markKycVerifiedAfterDelay()
+                    break
+                }
+                delay(1000L)
             }
         }
     }
@@ -385,7 +428,10 @@ private fun DeltaaTradingTerminal(
                             },
                             onRefresh = { viewModel.refreshMarket() },
                             onOpenAddFunds = { showAddFundsSheet = true },
-                            onOpenPayout = { showPayoutSheet = true },
+                            onOpenPayout = {
+                                submittedPayoutRef = null
+                                showPayoutSheet = true
+                            },
                             onOpenShareApp = { if (isAdmin) showShareAppSheet = true }
                         )
 
@@ -396,6 +442,7 @@ private fun DeltaaTradingTerminal(
                             candles = candles,
                             orderBook = orderBook,
                             recentTrades = recentTrades,
+                            ordersState = ordersState,
                             connectionStatus = connectionStatus,
                             availableBalance = portfolio.availableBalance,
                             selectedOrderSide = selectedOrderSide,
@@ -406,7 +453,11 @@ private fun DeltaaTradingTerminal(
                             onExecuteTrade = { side, type, margin, lev, limitPrice ->
                                 viewModel.executeTrade(side, type, margin, lev, limitPrice)
                             },
-                            onOpenAddFunds = { showAddFundsSheet = true }
+                            onOpenAddFunds = { showAddFundsSheet = true },
+                            onViewFullHistory = {
+                                openHistorySignal++
+                                activeTab = MainTab.POSITIONS
+                            }
                         )
 
                         MainTab.OPTIONS -> OptionChainScreen(
@@ -427,6 +478,7 @@ private fun DeltaaTradingTerminal(
                             instruments = instruments,
                             portfolio = portfolio,
                             isBusy = isBusy,
+                            openHistorySignal = openHistorySignal,
                             onClosePosition = { viewModel.closePosition(it) },
                             onCancelOrder = { viewModel.cancelOrder(it) },
                             onGoToTrade = { activeTab = MainTab.TRADE }
@@ -442,11 +494,16 @@ private fun DeltaaTradingTerminal(
                             adminDepositRequests = adminDepositRequests,
                             adminClientWallets = adminClientWallets,
                             portfolio = portfolio,
+                            isKycVerified = kycState.isVerified,
+                            kycRemainingMillis = kycState.remainingMillis,
                             qrRefreshKey = qrRefreshKey,
                             kycRefreshKey = kycRefreshKey,
                             transactionsState = transactionsState,
                             onOpenAddFunds = { showAddFundsSheet = true },
-                            onOpenPayout = { showPayoutSheet = true },
+                            onOpenPayout = {
+                                submittedPayoutRef = null
+                                showPayoutSheet = true
+                            },
                             onManageUpiQr = { if (isAdmin) showManageUpiQrSheet = true },
                             onOpenKyc = { showKycSheet = true },
                             onEditMobileNumber = { showMobileSetupSheet = true },
@@ -509,10 +566,14 @@ private fun DeltaaTradingTerminal(
             availableBalance = portfolio.availableBalance,
             savedUpiId = portfolio.upiId,
             isBusy = isBusy,
-            onDismiss = { showPayoutSheet = false },
+            submittedRefCode = submittedPayoutRef,
+            onDismiss = {
+                submittedPayoutRef = null
+                showPayoutSheet = false
+            },
             onConfirmPayout = { amount, method, destination ->
-                viewModel.payoutFunds(amount, method, destination) {
-                    showPayoutSheet = false
+                viewModel.payoutFunds(amount, method, destination) { refCode ->
+                    submittedPayoutRef = refCode
                 }
             }
         )
@@ -554,6 +615,8 @@ private fun DeltaaTradingTerminal(
             initialKycEmail = portfolio.kycEmail,
             initialKycPhone = portfolio.kycPhone,
             initialKycStatus = portfolio.kycStatus,
+            isKycVerified = kycState.isVerified,
+            kycRemainingMillis = kycState.remainingMillis,
             isBusy = isBusy,
             onDismiss = { showKycSheet = false },
             onKycFilesUpdated = { kycRefreshKey++ },
@@ -564,6 +627,8 @@ private fun DeltaaTradingTerminal(
                     aadhaarAttached = aadhaarAttached,
                     livePhotoAttached = livePhotoAttached
                 ) {
+                    recordKycSubmittedTime(context, currentUserId)
+                    kycNowMillis = System.currentTimeMillis()
                     kycRefreshKey++
                     showKycSheet = false
                 }

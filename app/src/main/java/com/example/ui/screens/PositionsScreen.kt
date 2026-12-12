@@ -84,11 +84,17 @@ fun PositionsScreen(
     instruments: List<MarketInstrument>,
     portfolio: PortfolioSummary,
     isBusy: Boolean,
+    openHistorySignal: Int = 0,
     onClosePosition: (Position) -> Unit,
     onCancelOrder: (TradeOrder) -> Unit,
     onGoToTrade: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(PositionsTab.OPEN_POSITIONS) }
+    androidx.compose.runtime.LaunchedEffect(openHistorySignal) {
+        if (openHistorySignal > 0) {
+            selectedTab = PositionsTab.HISTORY
+        }
+    }
     var selectedExpiryFilter by remember { mutableStateOf<String?>(null) }
     val priceMap = remember(instruments) { instruments.associateBy({ it.symbol }, { it.lastPrice }) }
 
@@ -188,7 +194,7 @@ fun PositionsScreen(
                     val countSuffix = when (tab) {
                         PositionsTab.OPEN_POSITIONS -> " (${openPositions.size})"
                         PositionsTab.OPEN_ORDERS -> " (${openOrders.size})"
-                        PositionsTab.HISTORY -> ""
+                        PositionsTab.HISTORY -> " (${historyOrders.size})"
                     }
                     Box(
                         modifier = Modifier

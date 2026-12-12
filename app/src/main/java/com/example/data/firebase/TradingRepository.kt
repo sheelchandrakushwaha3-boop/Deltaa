@@ -631,6 +631,34 @@ class TradingRepository(
         }
     }
 
+    suspend fun markKycVerified(userId: String): Result<Unit> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch" }
+            db.runTransaction { tx ->
+                val ref = userDoc(uid)
+                val snap = tx.get(ref)
+                if (snap.exists() && snap.getString("kycStatus") == "SUBMITTED") {
+                    tx.update(
+                        ref,
+                        mapOf(
+                            "kycStatus" to "VERIFIED",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun depositFunds(
         userId: String,
         amount: Double,

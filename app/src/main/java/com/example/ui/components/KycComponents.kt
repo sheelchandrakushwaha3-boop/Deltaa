@@ -91,6 +91,59 @@ enum class KycDocType(val filePrefix: String) {
     LIVE_PHOTO("kyc_live")
 }
 
+const val KYC_AUTO_VERIFY_DELAY_MS = 10 * 60 * 1000L // 10 minutes
+private const val KYC_PREFS = "deltaa_kyc_prefs"
+
+data class KycDisplayState(
+    val isSubmitted: Boolean,
+    val isVerified: Boolean,
+    val remainingMillis: Long
+)
+
+fun recordKycSubmittedTime(context: Context, userId: String, timestampMs: Long = System.currentTimeMillis()) {
+    context.getSharedPreferences(KYC_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putLong("kyc_submit_ms_$userId", timestampMs)
+        .apply()
+}
+
+fun getKycSubmittedTime(context: Context, userId: String): Long? {
+    val value = context.getSharedPreferences(KYC_PREFS, Context.MODE_PRIVATE)
+        .getLong("kyc_submit_ms_$userId", -1L)
+    return value.takeIf { it > 0L }
+}
+
+fun resolveKycDisplayState(
+    context: Context,
+    userId: String,
+    kycStatus: String?,
+    kycUpdatedAtMillis: Long?,
+    nowMillis: Long
+): KycDisplayState {
+    if (kycStatus == "VERIFIED") {
+        return KycDisplayState(isSubmitted = true, isVerified = true, remainingMillis = 0L)
+    }
+    if (kycStatus == "SUBMITTED") {
+        val localSubmit = getKycSubmittedTime(context, userId)
+        val submitMs = localSubmit ?: kycUpdatedAtMillis ?: nowMillis
+        val elapsed = (nowMillis - submitMs).coerceAtLeast(0L)
+        val remaining = (KYC_AUTO_VERIFY_DELAY_MS - elapsed).coerceAtLeast(0L)
+        return KycDisplayState(
+            isSubmitted = true,
+            isVerified = remaining == 0L,
+            remainingMillis = remaining
+        )
+    }
+    return KycDisplayState(isSubmitted = false, isVerified = false, remainingMillis = KYC_AUTO_VERIFY_DELAY_MS)
+}
+
+fun formatKycRemainingTime(remainingMillis: Long): String {
+    val totalSecs = ((remainingMillis + 999L) / 1000L).coerceAtLeast(0L)
+    val mins = totalSecs / 60L
+    val secs = totalSecs % 60L
+    return String.format("%dm %02ds", mins, secs)
+}
+
 private fun kycPhotoFile(context: Context, userId: String, docType: KycDocType): File {
     val safeId = userId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
     return File(context.filesDir, "${docType.filePrefix}_$safeId.jpg")
@@ -210,6 +263,8 @@ fun KycVerificationSheet(
     initialKycEmail: String?,
     initialKycPhone: String?,
     initialKycStatus: String?,
+    isKycVerified: Boolean = false,
+    kycRemainingMillis: Long = 0L,
     isBusy: Boolean,
     onDismiss: () -> Unit,
     onKycFilesUpdated: () -> Unit,
@@ -350,14 +405,20 @@ fun KycVerificationSheet(
                 }
 
                 val isSubmitted = initialKycStatus == "SUBMITTED" || initialKycStatus == "VERIFIED"
+                val badgeText = when {
+                    isKycVerified || initialKycStatus == "VERIFIED" -> "VERIFIED"
+                    isSubmitted -> "Verifying (${formatKycRemainingTime(kycRemainingMillis)})"
+                    else -> "$completedSteps / 4 Ready"
+                }
+                val badgeSuccess = isKycVerified || initialKycStatus == "VERIFIED" || (!isSubmitted && completedSteps == 4)
                 Surface(
-                    color = if (isSubmitted || completedSteps == 4) DeltaMintContainer else DeltaAmberContainer,
+                    color = if (badgeSuccess) DeltaMintContainer else DeltaAmberContainer,
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
-                        text = if (isSubmitted) initialKycStatus.orEmpty() else "$completedSteps / 4 Ready",
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isSubmitted || completedSteps == 4) DeltaMint else DeltaAmber,
+                        color = if (badgeSuccess) DeltaMint else DeltaAmber,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -365,9 +426,13 @@ fun KycVerificationSheet(
             }
 
             Text(
-                text = "Submit your Mail ID, Mobile Number, Aadhaar Card photo, and Live Selfie photo to verify your Deltaa Exchange account.",
+                text = if (isKycVerified || initialKycStatus == "VERIFIED") {
+                    "Aapka KYC Verified ho chuka hai. Aap bina kisi rukawat ke trade aur withdrawal kar sakte hain."
+                } else {
+                    "Apna Mail ID, Mobile Number, Aadhaar Card photo aur Live Selfie submit karein — submit karne ke 10 minutes baad KYC VERIFIED show hoga."
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary
+                color = if (isKycVerified || initialKycStatus == "VERIFIED") DeltaMint else InkSecondary
             )
 
             OutlinedTextField(

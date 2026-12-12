@@ -85,6 +85,7 @@ import com.example.ui.components.KycDocType
 import com.example.ui.components.USDT_TO_INR_RATE
 import com.example.ui.components.buildUpiPaymentUri
 import com.example.ui.components.decodeBase64QrBitmap
+import com.example.ui.components.formatKycRemainingTime
 import com.example.ui.components.generateUpiQrBitmap
 import com.example.ui.components.launchUpiPaymentApp
 import com.example.ui.components.loadCustomQrBitmap
@@ -119,6 +120,8 @@ fun WalletScreen(
     adminDepositRequests: List<DepositRequest> = emptyList(),
     adminClientWallets: List<UserWallet> = emptyList(),
     portfolio: PortfolioSummary,
+    isKycVerified: Boolean = false,
+    kycRemainingMillis: Long = 0L,
     qrRefreshKey: Int,
     kycRefreshKey: Int,
     transactionsState: UiState<List<FundTransaction>>,
@@ -418,12 +421,16 @@ fun WalletScreen(
 
         // KYC Verification Card (Mail ID, Mobile, Aadhaar Photo, Live Photo)
         item {
+            val kycVerified = isKycVerified || portfolio.kycStatus == "VERIFIED"
+            val kycPending = !kycVerified && portfolio.kycStatus == "SUBMITTED"
             val docsDoneCount = listOf(
                 !portfolio.kycEmail.isNullOrBlank(),
                 !portfolio.kycPhone.isNullOrBlank(),
                 portfolio.kycAadhaarAttached || hasAadhaarLocal,
                 portfolio.kycLivePhotoAttached || hasLivePhotoLocal
             ).count { it }
+            val kycAccent = if (kycVerified) DeltaMint else DeltaAmber
+            val kycBg = if (kycVerified) DeltaMintContainer else DeltaAmberContainer
             Surface(
                 color = TerminalCard,
                 shape = RoundedCornerShape(16.dp),
@@ -431,7 +438,7 @@ fun WalletScreen(
                     .fillMaxWidth()
                     .border(
                         1.dp,
-                        if (kycSubmitted) DeltaMint.copy(alpha = 0.5f) else TerminalBorder,
+                        if (kycVerified) DeltaMint.copy(alpha = 0.65f) else TerminalBorder,
                         RoundedCornerShape(16.dp)
                     )
             ) {
@@ -451,10 +458,10 @@ fun WalletScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (kycSubmitted) DeltaMintContainer else DeltaAmberContainer)
+                                .background(kycBg)
                                 .border(
                                     1.dp,
-                                    (if (kycSubmitted) DeltaMint else DeltaAmber).copy(alpha = 0.4f),
+                                    kycAccent.copy(alpha = 0.45f),
                                     RoundedCornerShape(10.dp)
                                 ),
                             contentAlignment = Alignment.Center
@@ -462,19 +469,24 @@ fun WalletScreen(
                             Icon(
                                 imageVector = Icons.Default.VerifiedUser,
                                 contentDescription = "KYC Verification",
-                                tint = if (kycSubmitted) DeltaMint else DeltaAmber,
+                                tint = kycAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = if (kycSubmitted) "KYC ${portfolio.kycStatus}" else "KYC VERIFICATION ($docsDoneCount/4)",
+                                text = when {
+                                    kycVerified -> "KYC VERIFIED"
+                                    kycPending -> "KYC PENDING (${formatKycRemainingTime(kycRemainingMillis)})"
+                                    else -> "KYC VERIFICATION ($docsDoneCount/4)"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (kycSubmitted) DeltaMint else DeltaAmber
+                                color = kycAccent,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (kycSubmitted) {
+                                text = if (kycVerified || kycPending) {
                                     "${portfolio.kycEmail ?: userEmail} • ${portfolio.kycPhone ?: ""}".trimEnd(' ', '•')
                                 } else {
                                     "Add Mail, Mobile, Aadhaar & Live Photo"
@@ -483,10 +495,10 @@ fun WalletScreen(
                                 color = InkPrimary
                             )
                             Text(
-                                text = if (kycSubmitted) {
-                                    "Aadhaar Card & Live Selfie attached"
-                                } else {
-                                    "Verify identity for deposits & fast payouts"
+                                text = when {
+                                    kycVerified -> "Aadhaar Card & Live Selfie verified"
+                                    kycPending -> "10 minutes baad KYC VERIFIED show hoga"
+                                    else -> "Verify identity for deposits & fast payouts"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSecondary
@@ -496,9 +508,9 @@ fun WalletScreen(
 
                     OutlinedButton(
                         onClick = onOpenKyc,
-                        border = BorderStroke(1.dp, (if (kycSubmitted) DeltaMint else DeltaAmber).copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, kycAccent.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (kycSubmitted) DeltaMint else DeltaAmber
+                            contentColor = kycAccent
                         ),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -845,14 +857,18 @@ private fun TransactionRow(tx: FundTransaction) {
                 }
                 Column {
                     Text(
-                        text = "${if (isDeposit) "Fund Added" else "Payout Sent"} • ${tx.method}",
+                        text = "${if (isDeposit) "Fund Added" else "Withdrawal Requested"} • ${tx.method}",
                         style = MaterialTheme.typography.titleSmall,
                         color = InkPrimary
                     )
                     Text(
-                        text = "${tx.destination} • ${tx.referenceCode}",
+                        text = if (isDeposit) {
+                            "${tx.destination} • ${tx.referenceCode}"
+                        } else {
+                            "Payout within 24 hours • ${tx.destination} • ${tx.referenceCode}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                        color = if (isDeposit) InkSecondary else DeltaAmber
                     )
                     Text(
                         text = Formatters.formatTimestamp(tx.createdAt),
@@ -1687,6 +1703,7 @@ fun PayoutSheet(
     availableBalance: Double,
     savedUpiId: String?,
     isBusy: Boolean,
+    submittedRefCode: String? = null,
     onDismiss: () -> Unit,
     onConfirmPayout: (Double, String, String) -> Unit
 ) {
@@ -1716,6 +1733,62 @@ fun PayoutSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (submittedRefCode != null) {
+                Surface(
+                    color = DeltaMintContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DeltaMint.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .testTag("payout_24h_confirmation_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Withdrawal Submitted",
+                            tint = DeltaMint,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = "Withdrawal Request Submitted!",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeltaMint,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "24 hours ke andar aapka payout aapke account / UPI mein credit ho jaayega.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Reference ID: $submittedRefCode • $selectedMethod",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkSecondary
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("payout_done_button")
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                return@Column
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1730,6 +1803,21 @@ fun PayoutSheet(
                 ) {
                     Text("MAX", color = DeltaMint, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            Surface(
+                color = DeltaAmberContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, DeltaAmber.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            ) {
+                Text(
+                    text = "Withdrawal confirm karne ke baad aapka payout 24 hours mein aapke bank / UPI par bhej diya jaayega.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DeltaAmber,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
 
             Text(
@@ -1832,7 +1920,7 @@ fun PayoutSheet(
                 if (isBusy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
                 } else {
-                    Text("Confirm & Send Payout", fontWeight = FontWeight.Bold)
+                    Text("Confirm & Send Payout (24h)", fontWeight = FontWeight.Bold)
                 }
             }
 

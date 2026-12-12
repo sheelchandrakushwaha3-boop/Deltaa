@@ -64,14 +64,18 @@ import com.example.data.model.LiveMarketTrade
 import com.example.data.model.MarketInstrument
 import com.example.data.model.OrderBookSnapshot
 import com.example.data.model.OrderSide
+import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.Timeframe
+import com.example.data.model.TradeOrder
 import com.example.ui.components.AnimatedPriceText
 import com.example.ui.components.CandlestickChart
 import com.example.ui.components.Formatters
 import com.example.ui.components.LiveStatusBadge
 import com.example.ui.components.OrderBookPanel
 import com.example.ui.components.TickerBadge
+import com.example.ui.theme.DeltaAmber
+import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
 import com.example.ui.theme.DeltaMint
@@ -85,10 +89,12 @@ import com.example.ui.theme.OnDeltaMint
 import com.example.ui.theme.TerminalBorder
 import com.example.ui.theme.TerminalCard
 import com.example.ui.theme.TerminalElevated
+import com.example.ui.viewmodel.UiState
 import java.util.Locale
 import kotlin.math.max
 
 private enum class DepthTab(val label: String) {
+    MY_TRADES("My Trade History"),
     ORDER_BOOK("Order Book"),
     LIVE_TRADES("Live Trades")
 }
@@ -101,6 +107,7 @@ fun TradeScreen(
     candles: List<Candle>,
     orderBook: OrderBookSnapshot,
     recentTrades: List<LiveMarketTrade>,
+    ordersState: UiState<List<TradeOrder>> = UiState.Success(emptyList()),
     connectionStatus: FeedConnectionStatus,
     availableBalance: Double,
     selectedOrderSide: OrderSide,
@@ -109,7 +116,8 @@ fun TradeScreen(
     onOrderSideChange: (OrderSide) -> Unit,
     onSelectTimeframe: (Timeframe) -> Unit,
     onExecuteTrade: (OrderSide, OrderType, Double, Int, Double?) -> Unit,
-    onOpenAddFunds: () -> Unit
+    onOpenAddFunds: () -> Unit,
+    onViewFullHistory: () -> Unit = {}
 ) {
     var orderType by remember { mutableStateOf(OrderType.MARKET) }
     var leverage by remember { mutableIntStateOf(10) }
@@ -121,7 +129,8 @@ fun TradeScreen(
             else ""
         )
     }
-    var activeDepthTab by remember { mutableStateOf(DepthTab.ORDER_BOOK) }
+    var activeDepthTab by remember { mutableStateOf(DepthTab.MY_TRADES) }
+    val myOrders = (ordersState as? UiState.Success)?.data.orEmpty()
 
     LaunchedEffect(activeInstrument.lastPrice, orderType) {
         if (orderType == OrderType.MARKET && activeInstrument.lastPrice > 0.0 && limitPriceInput.isBlank()) {
@@ -378,19 +387,26 @@ fun TradeScreen(
             )
         }
 
-        // Live Order Book / Live Trades Tape
+        // My Trade History / Live Order Book / Live Trades Tape
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DepthTab.entries.forEach { tab ->
                         val selected = activeDepthTab == tab
+                        val label = if (tab == DepthTab.MY_TRADES) {
+                            "${tab.label} (${myOrders.size})"
+                        } else {
+                            tab.label
+                        }
                         FilterChip(
                             selected = selected,
                             onClick = { activeDepthTab = tab },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = TerminalElevated,
                                 selectedLabelColor = DeltaMint,
@@ -402,21 +418,32 @@ fun TradeScreen(
                                 selected = selected,
                                 borderColor = TerminalBorder,
                                 selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
-                            )
+                            ),
+                            modifier = Modifier.testTag("depth_tab_${tab.name.lowercase()}")
                         )
                     }
                 }
 
-                if (activeDepthTab == DepthTab.ORDER_BOOK) {
-                    OrderBookPanel(
-                        orderBook = orderBook,
-                        onPriceClick = { clickedPrice ->
-                            orderType = OrderType.LIMIT
-                            limitPriceInput = String.format(Locale.US, "%.2f", clickedPrice)
-                        }
-                    )
-                } else {
-                    LiveTradesTape(trades = recentTrades)
+                when (activeDepthTab) {
+                    DepthTab.MY_TRADES -> {
+                        MyTradeHistoryPanel(
+                            orders = myOrders,
+                            isLoading = ordersState is UiState.Loading,
+                            onViewFullHistory = onViewFullHistory
+                        )
+                    }
+                    DepthTab.ORDER_BOOK -> {
+                        OrderBookPanel(
+                            orderBook = orderBook,
+                            onPriceClick = { clickedPrice ->
+                                orderType = OrderType.LIMIT
+                                limitPriceInput = String.format(Locale.US, "%.2f", clickedPrice)
+                            }
+                        )
+                    }
+                    DepthTab.LIVE_TRADES -> {
+                        LiveTradesTape(trades = recentTrades)
+                    }
                 }
             }
         }
@@ -952,6 +979,165 @@ private fun LiveTradesTape(trades: List<LiveMarketTrade>) {
                             style = MonoPriceStyle.copy(fontSize = 11.sp),
                             color = InkMuted
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyTradeHistoryPanel(
+    orders: List<TradeOrder>,
+    isLoading: Boolean,
+    onViewFullHistory: () -> Unit
+) {
+    Surface(
+        color = TerminalCard,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+            .testTag("trade_screen_my_history_panel")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "MY RECENT TRADES (${orders.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeltaMint
+                )
+                if (orders.isNotEmpty()) {
+                    TextButton(
+                        onClick = onViewFullHistory,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text("Full History", color = DeltaMint, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(90.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = DeltaMint, modifier = Modifier.size(24.dp))
+                }
+            } else if (orders.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Abhi tak koi Buy/Sell trade nahi hai. Upar Buy ya Sell karein — aapki trade history yahan dikhegi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            } else {
+                orders.take(15).forEach { order ->
+                    val isBuy = OrderSide.safeValueOf(order.side) == OrderSide.BUY
+                    val status = OrderStatus.safeValueOf(order.status)
+                    val (statusBg, statusFg) = when (status) {
+                        OrderStatus.FILLED -> DeltaMintContainer to DeltaMint
+                        OrderStatus.OPEN -> DeltaAmberContainer to DeltaAmber
+                        OrderStatus.CANCELLED -> DeltaCrimsonContainer to DeltaCrimson
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(TerminalElevated.copy(alpha = 0.65f))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = if (isBuy) DeltaMintContainer else DeltaCrimsonContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${order.side} ${order.orderType}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isBuy) DeltaMint else DeltaCrimson,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = order.symbol,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    text = "${order.leverage}x",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkMuted
+                                )
+                            }
+                            Surface(color = statusBg, shape = RoundedCornerShape(6.dp)) {
+                                Text(
+                                    text = order.status,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusFg,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Price $${Formatters.formatPrice(order.price)} • Qty ${Formatters.formatQty(order.quantity)}",
+                                style = MonoPriceStyle.copy(fontSize = 11.sp),
+                                color = InkSecondary
+                            )
+                            Text(
+                                text = Formatters.formatUsd(order.totalValue),
+                                style = MonoPriceStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                color = InkPrimary
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = Formatters.formatTimestamp(order.createdAt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted
+                            )
+                            if (order.realizedPnl != 0.0) {
+                                Text(
+                                    text = "PnL: ${Formatters.formatSignedUsd(order.realizedPnl)}",
+                                    style = MonoPriceStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                    color = if (order.realizedPnl >= 0.0) DeltaMint else DeltaCrimson
+                                )
+                            }
+                        }
                     }
                 }
             }
