@@ -61,6 +61,7 @@ service cloud.firestore {
              data.totalPayout <= 100000000 &&
              (!('upiId' in data) || (data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 80)) &&
              (!('upiPayeeName' in data) || (data.upiPayeeName is string && data.upiPayeeName.size() >= 1 && data.upiPayeeName.size() <= 80)) &&
+             (!('qrImageBase64' in data) || (data.qrImageBase64 is string && data.qrImageBase64.size() <= 250000)) &&
              (!('downloadLink' in data) || (data.downloadLink is string && data.downloadLink.size() >= 10 && data.downloadLink.size() <= 300)) &&
              (!('kycEmail' in data) || (data.kycEmail is string && data.kycEmail.size() >= 5 && data.kycEmail.size() <= 120)) &&
              (!('kycPhone' in data) || (data.kycPhone is string && data.kycPhone.size() >= 7 && data.kycPhone.size() <= 20)) &&
@@ -216,7 +217,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'totalPayout', 'displayName', 'upiId', 'upiPayeeName', 'kycEmail', 'kycPhone', 'kycStatus', 'accountStatus', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'totalPayout', 'displayName', 'upiId', 'upiPayeeName', 'qrImageBase64', 'kycEmail', 'kycPhone', 'kycStatus', 'accountStatus', 'updatedAt'])) ||
                          (isOwner(userId) && (
                            incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalDeposited', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'totalPayout', 'updatedAt']) ||

@@ -57,6 +57,7 @@ data class PortfolioSummary(
     val totalPayout: Double = 0.0,
     val upiId: String? = null,
     val upiPayeeName: String? = null,
+    val qrImageBase64: String? = null,
     val downloadLink: String? = null,
     val kycEmail: String? = null,
     val kycPhone: String? = null,
@@ -305,6 +306,7 @@ class TradingViewModel(
             totalPayout = wallet?.totalPayout ?: 0.0,
             upiId = wallet?.upiId,
             upiPayeeName = wallet?.upiPayeeName,
+            qrImageBase64 = wallet?.qrImageBase64,
             downloadLink = wallet?.downloadLink,
             kycEmail = wallet?.kycEmail,
             kycPhone = wallet?.kycPhone,
@@ -768,6 +770,8 @@ class TradingViewModel(
         upiId: String?,
         upiPayeeName: String?,
         clearUpi: Boolean,
+        qrImageBase64: String? = null,
+        clearQr: Boolean = false,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -781,12 +785,18 @@ class TradingViewModel(
                 accountStatus = accountStatus,
                 upiId = upiId,
                 upiPayeeName = upiPayeeName,
-                clearUpi = clearUpi
+                clearUpi = clearUpi,
+                qrImageBase64 = qrImageBase64,
+                clearQr = clearQr
             )
             _isBusy.value = false
             result.onSuccess {
-                val extra = if (clearUpi) " & UPI cleared" else ""
-                _feedback.tryEmit("Updated ${displayName.trim()}$extra ($accountStatus)")
+                val extra = buildList {
+                    if (clearUpi) add("UPI deleted")
+                    if (clearQr) add("QR deleted")
+                }.joinToString(", ")
+                val suffix = if (extra.isNotEmpty()) " ($extra)" else " ($accountStatus)"
+                _feedback.tryEmit("Updated ${displayName.trim()}$suffix")
                 onComplete()
             }.onFailure { err ->
                 _feedback.tryEmit(err.message ?: "Failed to update client account")

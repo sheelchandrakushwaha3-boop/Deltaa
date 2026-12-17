@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +32,8 @@ import androidx.compose.material.icons.filled.CandlestickChart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,6 +77,10 @@ import com.example.data.model.PositionStatus
 import com.example.data.model.TradeOrder
 import com.example.data.model.UserWallet
 import com.example.ui.components.Formatters
+import com.example.ui.components.buildUpiPaymentUri
+import com.example.ui.components.decodeBase64QrBitmap
+import com.example.ui.components.encodeBitmapToBase64
+import com.example.ui.components.generateUpiQrBitmap
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
@@ -118,7 +133,9 @@ fun AdminManageClientSheet(
         accountStatus: String,
         upiId: String?,
         upiPayeeName: String?,
-        clearUpi: Boolean
+        clearUpi: Boolean,
+        qrImageBase64: String?,
+        clearQr: Boolean
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -822,8 +839,9 @@ private fun AdminClientTradeTab(
 private fun AdminClientProfileTab(
     client: UserWallet,
     isBusy: Boolean,
-    onSaveProfile: (String, String?, String?, String, String, String?, String?, Boolean) -> Unit
+    onSaveProfile: (String, String?, String?, String, String, String?, String?, Boolean, String?, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     var nameInput by remember(client.userId, client.displayName) { mutableStateOf(client.displayName) }
     var phoneInput by remember(client.userId, client.kycPhone) { mutableStateOf(client.kycPhone.orEmpty()) }
     var emailInput by remember(client.userId, client.kycEmail) { mutableStateOf(client.kycEmail.orEmpty()) }
@@ -835,8 +853,42 @@ private fun AdminClientProfileTab(
     }
     var upiInput by remember(client.userId, client.upiId) { mutableStateOf(client.upiId.orEmpty()) }
     var payeeInput by remember(client.userId, client.upiPayeeName) { mutableStateOf(client.upiPayeeName.orEmpty()) }
-    var clearUpi by remember(client.userId) { mutableStateOf(false) }
+    var clearUpi by remember(client.userId, client.upiId) { mutableStateOf(false) }
+    var qrBase64State by remember(client.userId, client.qrImageBase64) { mutableStateOf(client.qrImageBase64.orEmpty()) }
+    var clearQr by remember(client.userId, client.qrImageBase64) { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val customQrBitmap = remember(qrBase64State, clearQr) {
+        if (clearQr) null else decodeBase64QrBitmap(qrBase64State)
+    }
+    val generatedQrBitmap = remember(upiInput, payeeInput, clearUpi) {
+        val clean = upiInput.trim()
+        if (!clearUpi && clean.contains("@") && clean.length >= 3) {
+            generateUpiQrBitmap(buildUpiPaymentUri(clean, payeeInput.trim().ifBlank { "Deltaa Exchange" }))
+        } else null
+    }
+    val previewBitmap = customQrBitmap ?: generatedQrBitmap
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val encoded = try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                bmp?.let { encodeBitmapToBase64(it) }
+            } catch (_: Exception) {
+                null
+            }
+            if (encoded != null && encoded.length >= 20) {
+                qrBase64State = encoded
+                clearQr = false
+                errorMsg = null
+            } else {
+                errorMsg = "Could not load selected QR image"
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
@@ -966,10 +1018,12 @@ private fun AdminClientProfileTab(
             }
         }
 
+        Text("CLIENT UPI ID & QR CONTROLS", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+
         OutlinedTextField(
             value = upiInput,
             onValueChange = { upiInput = it; clearUpi = false; errorMsg = null },
-            label = { Text("Client Saved UPI ID (Optional)", color = InkSecondary) },
+            label = { Text("Client UPI ID (Optional)", color = InkSecondary) },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -1004,6 +1058,8 @@ private fun AdminClientProfileTab(
                     upiInput = ""
                     payeeInput = ""
                     clearUpi = true
+                    errorMsg = null
+                    val retainedQr = qrBase64State.takeIf { !clearQr && it.length >= 20 }
                     onSaveProfile(
                         nameInput.trim().ifBlank { client.displayName },
                         phoneInput.trim().ifBlank { null },
@@ -1011,6 +1067,175 @@ private fun AdminClientProfileTab(
                         kycStatus,
                         accountStatus,
                         null,
+                        null,
+                        true,
+                        retainedQr,
+                        clearQr
+                    )
+                },
+                enabled = !isBusy,
+                border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("admin_delete_client_upi_only_button")
+            ) {
+                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Delete Client UPI ID Only", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Client Custom QR Upload / Change / Delete Card
+        Surface(
+            color = TerminalCard,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = when {
+                        customQrBitmap != null -> "Client Custom QR Code"
+                        generatedQrBitmap != null -> "Auto-Generated Client UPI QR"
+                        else -> "No Client QR Set"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (customQrBitmap != null) DeltaMint else InkSecondary
+                )
+
+                if (previewBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(156.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = previewBitmap.asImageBitmap(),
+                            contentDescription = "Client UPI QR Preview",
+                            modifier = Modifier.size(140.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, TerminalBorder, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = "Client QR Placeholder",
+                            tint = InkSecondary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_upload_client_qr_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.UploadFile,
+                            contentDescription = "Upload Client QR",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (customQrBitmap != null) "Change QR" else "Upload QR")
+                    }
+
+                    if (customQrBitmap != null || !client.qrImageBase64.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                qrBase64State = ""
+                                clearQr = true
+                                errorMsg = null
+                                val cleanUpi = upiInput.trim().ifBlank { null }
+                                val shouldClearUpi = clearUpi || (cleanUpi == null && !client.upiId.isNullOrBlank())
+                                onSaveProfile(
+                                    nameInput.trim().ifBlank { client.displayName },
+                                    phoneInput.trim().ifBlank { null },
+                                    emailInput.trim().ifBlank { null },
+                                    kycStatus,
+                                    accountStatus,
+                                    if (shouldClearUpi) null else cleanUpi,
+                                    if (shouldClearUpi) null else payeeInput.trim().ifBlank { null },
+                                    shouldClearUpi,
+                                    null,
+                                    true
+                                )
+                            },
+                            enabled = !isBusy,
+                            border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("admin_delete_client_qr_only_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Delete Client QR Only",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Delete QR")
+                        }
+                    }
+                }
+            }
+        }
+
+        val hasAnyUpi = !client.upiId.isNullOrBlank() || upiInput.isNotBlank()
+        val hasAnyQr = customQrBitmap != null || !client.qrImageBase64.isNullOrBlank()
+        if (hasAnyUpi && hasAnyQr) {
+            OutlinedButton(
+                onClick = {
+                    upiInput = ""
+                    payeeInput = ""
+                    clearUpi = true
+                    qrBase64State = ""
+                    clearQr = true
+                    errorMsg = null
+                    onSaveProfile(
+                        nameInput.trim().ifBlank { client.displayName },
+                        phoneInput.trim().ifBlank { null },
+                        emailInput.trim().ifBlank { null },
+                        kycStatus,
+                        accountStatus,
+                        null,
+                        null,
+                        true,
                         null,
                         true
                     )
@@ -1022,11 +1247,11 @@ private fun AdminClientProfileTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .testTag("admin_delete_client_upi_button")
+                    .testTag("admin_delete_client_upi_qr_both_button")
             ) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Delete Client UPI / QR", fontWeight = FontWeight.SemiBold)
+                Text("Delete Both UPI & QR", fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -1040,6 +1265,9 @@ private fun AdminClientProfileTab(
                 val cleanPhone = phoneInput.trim().ifBlank { null }
                 val cleanEmail = emailInput.trim().ifBlank { null }
                 val cleanUpi = upiInput.trim().ifBlank { null }
+                val cleanQr = qrBase64State.takeIf { !clearQr && it.length >= 20 }
+                val shouldClearUpi = clearUpi || (cleanUpi == null && !client.upiId.isNullOrBlank())
+                val shouldClearQr = clearQr || (cleanQr == null && !client.qrImageBase64.isNullOrBlank())
                 when {
                     cleanName.isEmpty() -> errorMsg = "Client name cannot be empty"
                     cleanPhone != null && cleanPhone.count { it.isDigit() } < 10 -> {
@@ -1048,7 +1276,7 @@ private fun AdminClientProfileTab(
                     cleanEmail != null && (!cleanEmail.contains("@") || !cleanEmail.contains(".")) -> {
                         errorMsg = "Enter a valid Mail ID"
                     }
-                    !clearUpi && cleanUpi != null && (!cleanUpi.contains("@") || cleanUpi.length < 3) -> {
+                    !shouldClearUpi && cleanUpi != null && (!cleanUpi.contains("@") || cleanUpi.length < 3) -> {
                         errorMsg = "Enter a valid UPI ID (example: name@okaxis)"
                     }
                     else -> {
@@ -1058,9 +1286,11 @@ private fun AdminClientProfileTab(
                             cleanEmail,
                             kycStatus,
                             accountStatus,
-                            cleanUpi,
-                            payeeInput.trim().ifBlank { null },
-                            clearUpi || (cleanUpi == null && !client.upiId.isNullOrBlank())
+                            if (shouldClearUpi) null else cleanUpi,
+                            if (shouldClearUpi) null else payeeInput.trim().ifBlank { null },
+                            shouldClearUpi,
+                            cleanQr,
+                            shouldClearQr
                         )
                     }
                 }

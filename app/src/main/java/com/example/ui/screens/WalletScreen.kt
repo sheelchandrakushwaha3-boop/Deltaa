@@ -931,6 +931,7 @@ fun AddFundsSheet(
     adminPaymentConfig: AdminPaymentConfig? = null,
     savedUpiId: String?,
     savedPayeeName: String?,
+    savedQrBase64: String? = null,
     qrRefreshKey: Int,
     isBusy: Boolean,
     onDismiss: () -> Unit,
@@ -944,12 +945,14 @@ fun AddFundsSheet(
     val effectiveSavedUpi = if (isAdmin) {
         adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() } ?: savedUpiId
     } else {
-        adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() }
+        savedUpiId?.takeIf { it.isNotBlank() } ?: adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() }
     }
     val effectivePayeeName = if (isAdmin) {
         adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: savedPayeeName
     } else {
-        adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: "Deltaa Exchange"
+        savedPayeeName?.takeIf { it.isNotBlank() }
+            ?: adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() }
+            ?: "Deltaa Exchange"
     }
 
     var amountText by remember { mutableStateOf(if (isAdmin) "100" else "1000") }
@@ -966,11 +969,11 @@ fun AddFundsSheet(
     val amountUsdt = amountText.toDoubleOrNull() ?: 0.0
     val amountInr = amountUsdt * USDT_TO_INR_RATE
 
-    val customQrBitmap = remember(userId, qrRefreshKey, isAdmin, adminPaymentConfig?.qrImageBase64) {
+    val customQrBitmap = remember(userId, qrRefreshKey, isAdmin, savedQrBase64, adminPaymentConfig?.qrImageBase64) {
         if (isAdmin) {
             loadCustomQrBitmap(context, userId) ?: decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
         } else {
-            decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
+            decodeBase64QrBitmap(savedQrBase64) ?: decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
         }
     }
     val activeUpi = if (isAdmin) {
@@ -1554,9 +1557,15 @@ private fun AdminClientWalletRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary
                 )
-                if (!client.upiId.isNullOrBlank()) {
+                val hasClientUpi = !client.upiId.isNullOrBlank()
+                val hasClientQr = !client.qrImageBase64.isNullOrBlank()
+                if (hasClientUpi || hasClientQr) {
+                    val paymentSummary = buildList {
+                        if (hasClientUpi) add("UPI: ${client.upiId}")
+                        if (hasClientQr) add("Custom QR")
+                    }.joinToString(" • ")
                     Text(
-                        text = "UPI: ${client.upiId}",
+                        text = paymentSummary,
                         style = MaterialTheme.typography.labelSmall,
                         color = InkMuted
                     )

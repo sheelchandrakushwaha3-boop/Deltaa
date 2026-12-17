@@ -309,6 +309,44 @@ fun ManageUpiQrSheet(
                     .testTag("upi_id_input")
             )
 
+            if (upiIdInput.isNotBlank() || !initialUpiId.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        val cleanName = payeeNameInput.trim().ifBlank { "Deltaa Exchange" }
+                        val encodedQr = when {
+                            qrRemovedExplicitly -> ""
+                            localCustomQrBitmap != null -> encodeBitmapToBase64(localCustomQrBitmap) ?: initialQrBase64.orEmpty()
+                            else -> initialQrBase64.orEmpty()
+                        }
+                        upiIdInput = ""
+                        errorMsg = null
+                        if (encodedQr.length >= 20) {
+                            onSaveUpiConfig("", cleanName, encodedQr)
+                        } else if (onDeleteUpiConfig != null) {
+                            onDeleteUpiConfig()
+                        } else {
+                            errorMsg = "Upload a QR photo first or enter another UPI ID"
+                        }
+                    },
+                    enabled = !isBusy,
+                    border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("delete_admin_upi_only_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete UPI ID Only",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Delete UPI ID Only", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
             OutlinedTextField(
                 value = payeeNameInput,
                 onValueChange = { payeeNameInput = it; errorMsg = null },
@@ -406,7 +444,7 @@ fun ManageUpiQrSheet(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("upload_qr_image_button")
                         ) {
                             Icon(
@@ -415,7 +453,7 @@ fun ManageUpiQrSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (customQrBitmap != null) "Replace QR Photo" else "Upload QR Photo")
+                            Text(if (customQrBitmap != null) "Change QR" else "Upload QR")
                         }
 
                         if (customQrBitmap != null) {
@@ -425,17 +463,29 @@ fun ManageUpiQrSheet(
                                     qrRemovedExplicitly = true
                                     qrVersion++
                                     onQrUpdated()
+                                    val cleanUpi = upiIdInput.trim()
+                                    val cleanName = payeeNameInput.trim().ifBlank { "Deltaa Exchange" }
+                                    if (cleanUpi.length >= 3 && cleanUpi.contains("@")) {
+                                        onSaveUpiConfig(cleanUpi, cleanName, "")
+                                    } else if (!initialQrBase64.isNullOrBlank() && onDeleteUpiConfig != null) {
+                                        onDeleteUpiConfig()
+                                    }
                                 },
+                                enabled = !isBusy,
                                 border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.5f)),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(46.dp)
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("delete_admin_qr_only_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Remove Custom QR",
+                                    contentDescription = "Delete Custom QR Only",
                                     modifier = Modifier.size(18.dp)
                                 )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Delete QR")
                             }
                         }
                     }

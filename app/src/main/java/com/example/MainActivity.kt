@@ -554,7 +554,8 @@ private fun DeltaaTradingTerminal(
             isAdmin = isAdmin,
             adminPaymentConfig = adminPaymentConfig,
             savedUpiId = portfolio.upiId,
-            savedPayeeName = portfolio.upiPayeeName ?: userName,
+            savedPayeeName = if (isAdmin) portfolio.upiPayeeName ?: userName else portfolio.upiPayeeName,
+            savedQrBase64 = portfolio.qrImageBase64,
             qrRefreshKey = qrRefreshKey,
             isBusy = isBusy,
             onDismiss = { showAddFundsSheet = false },
@@ -685,7 +686,7 @@ private fun DeltaaTradingTerminal(
             onCancelOrder = { ord ->
                 viewModel.adminCancelClientOrder(targetClient, ord)
             },
-            onSaveProfile = { displayName, phone, email, kycStatus, accountStatus, upiId, payeeName, clearUpi ->
+            onSaveProfile = { displayName, phone, email, kycStatus, accountStatus, upiId, payeeName, clearUpi, qrBase64, clearQr ->
                 viewModel.updateClientProfile(
                     client = targetClient,
                     displayName = displayName,
@@ -695,7 +696,9 @@ private fun DeltaaTradingTerminal(
                     accountStatus = accountStatus,
                     upiId = upiId,
                     upiPayeeName = payeeName,
-                    clearUpi = clearUpi
+                    clearUpi = clearUpi,
+                    qrImageBase64 = qrBase64,
+                    clearQr = clearQr
                 )
             }
         )

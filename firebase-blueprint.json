@@ -33,6 +33,10 @@
           "type": "string",
           "description": "Optional payee name associated with the saved UPI ID."
         },
+        "qrImageBase64": {
+          "type": "string",
+          "description": "Optional per-client compressed Base64 QR code image managed by Admin."
+        },
         "downloadLink": {
           "type": "string",
           "description": "Optional custom client APK download URL."

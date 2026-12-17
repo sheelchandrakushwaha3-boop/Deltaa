@@ -492,15 +492,26 @@ class TradingRepository(
                     tx.update(configRef, configPayload)
                 }
 
-                if (hasValidUpi && userSnap.exists()) {
-                    tx.update(
-                        userRef,
-                        mapOf(
-                            "upiId" to cleanUpi,
-                            "upiPayeeName" to cleanName,
-                            "updatedAt" to FieldValue.serverTimestamp()
+                if (userSnap.exists()) {
+                    if (hasValidUpi) {
+                        tx.update(
+                            userRef,
+                            mapOf(
+                                "upiId" to cleanUpi,
+                                "upiPayeeName" to cleanName,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    )
+                    } else {
+                        tx.update(
+                            userRef,
+                            mapOf(
+                                "upiId" to FieldValue.delete(),
+                                "upiPayeeName" to FieldValue.delete(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
                 }
                 null
             }.await()
@@ -1030,7 +1041,9 @@ class TradingRepository(
         accountStatus: String,
         upiId: String?,
         upiPayeeName: String?,
-        clearUpi: Boolean
+        clearUpi: Boolean,
+        qrImageBase64: String? = null,
+        clearQr: Boolean = false
     ): Result<Unit> {
         val path = "users/$targetUserId"
         return try {
@@ -1064,6 +1077,7 @@ class TradingRepository(
                 }
             }
             val cleanPayee = upiPayeeName?.trim()?.take(80)?.takeIf { it.isNotEmpty() } ?: safeName
+            val cleanQr = qrImageBase64?.trim()?.take(250_000)?.takeIf { it.length >= 20 }
 
             val updates = mutableMapOf<String, Any>(
                 "displayName" to safeName,
@@ -1083,6 +1097,11 @@ class TradingRepository(
             } else if (cleanUpi != null) {
                 updates["upiId"] = cleanUpi
                 updates["upiPayeeName"] = cleanPayee
+            }
+            if (clearQr) {
+                updates["qrImageBase64"] = FieldValue.delete()
+            } else if (cleanQr != null) {
+                updates["qrImageBase64"] = cleanQr
             }
 
             userDoc(targetUserId).update(updates).await()

@@ -92,6 +92,7 @@ data class UserWallet(
     val totalPayout: Double = 0.0,
     val upiId: String? = null,
     val upiPayeeName: String? = null,
+    val qrImageBase64: String? = null,
     val downloadLink: String? = null,
     val kycEmail: String? = null,
     val kycPhone: String? = null,

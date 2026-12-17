@@ -706,19 +706,38 @@ test("Admin management: delete payment config, reduce client balance, edit/clear
     })
   );
 
-  // Admin reduces (debits) client wallet balance and updates profile/status
+  // Admin reduces (debits) client wallet balance, sets client QR, and updates profile/status
   await assertSucceeds(
     adminDb.collection("users").doc(ALICE_UID).update({
       cashBalance: 400.0,
       totalPayout: 600.0,
       displayName: "Client Updated",
+      qrImageBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
       kycStatus: "VERIFIED",
       accountStatus: "SUSPENDED",
       updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Admin clears client upiId & upiPayeeName (set without those optional keys triggers update & affectedKeys)
+  // Admin clears ONLY client upiId & upiPayeeName while keeping qrImageBase64
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Client Updated",
+      cashBalance: 400.0,
+      totalDeposited: 1000.0,
+      totalPayout: 600.0,
+      qrImageBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+      kycEmail: "client@example.com",
+      kycPhone: "+919876543210",
+      kycStatus: "VERIFIED",
+      accountStatus: "SUSPENDED",
+      createdAt: past,
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Admin clears client qrImageBase64 too
   await assertSucceeds(
     adminDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
