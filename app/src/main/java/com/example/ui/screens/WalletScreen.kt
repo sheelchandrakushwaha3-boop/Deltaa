@@ -31,7 +31,9 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -251,6 +253,40 @@ fun WalletScreen(
             }
         }
 
+        if (!isAdmin && portfolio.accountStatus == "SUSPENDED") {
+            item {
+                Surface(
+                    color = DeltaCrimsonContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DeltaCrimson.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                        .testTag("client_account_suspended_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Block, contentDescription = "Suspended", tint = DeltaCrimson)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "ACCOUNT SUSPENDED BY ADMIN",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DeltaCrimson,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Trading aur deposits/payouts abhi temporarily paused hain. Admin se contact karein.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Main Wallet Balance & Add Funds / Payout Buttons
         item {
             Surface(
@@ -412,7 +448,7 @@ fun WalletScreen(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier.testTag("manage_upi_qr_button")
                         ) {
-                            Text(if (adminUpiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit")
+                            Text(if (adminUpiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit / Delete")
                         }
                     }
                 }
@@ -658,7 +694,7 @@ fun WalletScreen(
 
             item {
                 Text(
-                    text = "ADMIN: CLIENT IDS & WALLET TRANSFER (${clientWalletsOnly.size})",
+                    text = "ADMIN: MANAGE CLIENT IDS (${clientWalletsOnly.size})",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeltaMint,
                     modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
@@ -1464,12 +1500,17 @@ private fun AdminClientWalletRow(
     client: UserWallet,
     onTransferClick: () -> Unit
 ) {
+    val isSuspended = client.accountStatus == "SUSPENDED"
     Surface(
         color = TerminalCard,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+            .border(
+                1.dp,
+                if (isSuspended) DeltaCrimson.copy(alpha = 0.5f) else TerminalBorder,
+                RoundedCornerShape(14.dp)
+            )
     ) {
         Row(
             modifier = Modifier
@@ -1482,12 +1523,28 @@ private fun AdminClientWalletRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = client.displayName.ifBlank { "Deltaa Client" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = InkPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = client.displayName.ifBlank { "Deltaa Client" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (isSuspended) {
+                        Surface(color = DeltaCrimsonContainer, shape = RoundedCornerShape(4.dp)) {
+                            Text(
+                                text = "SUSPENDED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeltaCrimson,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = buildString {
                         append(client.kycPhone?.takeIf { it.isNotBlank() } ?: "No Mobile")
@@ -1497,6 +1554,13 @@ private fun AdminClientWalletRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary
                 )
+                if (!client.upiId.isNullOrBlank()) {
+                    Text(
+                        text = "UPI: ${client.upiId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkMuted
+                    )
+                }
                 Text(
                     text = "Wallet Balance: ${Formatters.formatUsd(client.cashBalance)}",
                     style = MonoPriceStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
@@ -1511,9 +1575,9 @@ private fun AdminClientWalletRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.testTag("admin_transfer_client_${client.userId}")
             ) {
-                Icon(Icons.Default.Send, contentDescription = "Transfer", modifier = Modifier.size(15.dp))
+                Icon(Icons.Default.ManageAccounts, contentDescription = "Manage Client", modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Transfer", fontWeight = FontWeight.Bold)
+                Text("Manage", fontWeight = FontWeight.Bold)
             }
         }
     }

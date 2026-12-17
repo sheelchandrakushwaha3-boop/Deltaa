@@ -655,3 +655,139 @@ test("Deposit requests & Admin wallet transfer: client starts at $0, submits req
     })
   );
 });
+
+test("Admin management: delete payment config, reduce client balance, edit/clear client UPI & status, place/close client trade", async () => {
+  const clientDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "client@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_01", {
+      email: "indrashtraa@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const past = new Date(Date.now() - 5000);
+
+  // Admin creates and deletes app_config/payment; non-admin cannot delete
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("payment").set({
+      upiId: "admin@okaxis",
+      upiPayeeName: "Deltaa Admin",
+      updatedAt: past,
+    })
+  );
+  await assertFails(clientDb.collection("app_config").doc("payment").delete());
+  await assertSucceeds(adminDb.collection("app_config").doc("payment").delete());
+
+  // Initialize Alice wallet with UPI and $1000
+  await assertSucceeds(
+    clientDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Client One",
+      cashBalance: 1000.0,
+      totalDeposited: 1000.0,
+      totalPayout: 0.0,
+      upiId: "client@ybl",
+      upiPayeeName: "Client One",
+      kycEmail: "client@example.com",
+      kycPhone: "+919876543210",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Admin reduces (debits) client wallet balance and updates profile/status
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).update({
+      cashBalance: 400.0,
+      totalPayout: 600.0,
+      displayName: "Client Updated",
+      kycStatus: "VERIFIED",
+      accountStatus: "SUSPENDED",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Admin clears client upiId & upiPayeeName (set without those optional keys triggers update & affectedKeys)
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Client Updated",
+      cashBalance: 400.0,
+      totalDeposited: 1000.0,
+      totalPayout: 600.0,
+      kycEmail: "client@example.com",
+      kycPhone: "+919876543210",
+      kycStatus: "VERIFIED",
+      accountStatus: "SUSPENDED",
+      createdAt: past,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Client cannot self-reactivate accountStatus
+  await assertFails(
+    clientDb.collection("users").doc(ALICE_UID).update({
+      accountStatus: "ACTIVE",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin places a trade and opens/closes position on Alice's account
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).collection("orders").doc("adm_ord_1").set({
+      userId: ALICE_UID,
+      symbol: "BTC/USDT",
+      side: "BUY",
+      orderType: "MARKET",
+      quantity: 0.01,
+      price: 95000.0,
+      totalValue: 950.0,
+      leverage: 10,
+      fee: 0.475,
+      realizedPnl: 0.0,
+      status: "FILLED",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).collection("positions").doc("adm_pos_1").set({
+      userId: ALICE_UID,
+      symbol: "BTC/USDT",
+      baseAsset: "BTC",
+      side: "LONG",
+      quantity: 0.01,
+      entryPrice: 95000.0,
+      leverage: 10,
+      marginUsed: 95.0,
+      status: "OPEN",
+      realizedPnl: 0.0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(ALICE_UID).collection("positions").doc("adm_pos_1").update({
+      status: "CLOSED",
+      realizedPnl: 25.0,
+      closePrice: 97500.0,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Bob still cannot read or write Alice's positions or orders
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("positions").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("orders").get());
+});
+

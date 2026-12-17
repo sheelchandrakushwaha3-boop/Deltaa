@@ -26,6 +26,7 @@ import com.example.data.model.isAdminEmail
 import com.example.data.remote.LiveMarketDataSource
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,7 +63,8 @@ data class PortfolioSummary(
     val kycAadhaarAttached: Boolean = false,
     val kycLivePhotoAttached: Boolean = false,
     val kycStatus: String? = null,
-    val kycUpdatedAtMillis: Long? = null
+    val kycUpdatedAtMillis: Long? = null,
+    val accountStatus: String = "ACTIVE"
 )
 
 class TradingViewModel(
@@ -222,6 +226,58 @@ class TradingViewModel(
             initialValue = emptyList()
         )
 
+    private val _managedClientId = MutableStateFlow<String?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val managedClientPositions: StateFlow<List<Position>> = _managedClientId
+        .flatMapLatest { clientId ->
+            if (!isAdmin || clientId.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                repository.observePositions(clientId)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        Log.w(TAG, "Error observing managed client positions", firestoreError ?: error)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val managedClientOrders: StateFlow<List<TradeOrder>> = _managedClientId
+        .flatMapLatest { clientId ->
+            if (!isAdmin || clientId.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                repository.observeOrders(clientId)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        Log.w(TAG, "Error observing managed client orders", firestoreError ?: error)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
+    fun selectManagedClient(userId: String?) {
+        _managedClientId.value = userId
+    }
+
     val portfolioSummary: StateFlow<PortfolioSummary> = combine(
         walletState,
         positionsState,
@@ -255,7 +311,8 @@ class TradingViewModel(
             kycAadhaarAttached = wallet?.kycAadhaarAttached ?: false,
             kycLivePhotoAttached = wallet?.kycLivePhotoAttached ?: false,
             kycStatus = wallet?.kycStatus,
-            kycUpdatedAtMillis = wallet?.updatedAt?.toDate()?.time
+            kycUpdatedAtMillis = wallet?.updatedAt?.toDate()?.time,
+            accountStatus = wallet?.accountStatus ?: "ACTIVE"
         )
     }.stateIn(
         scope = viewModelScope,
@@ -505,6 +562,20 @@ class TradingViewModel(
         }
     }
 
+    fun deleteAdminUpiConfig(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.deleteAdminPaymentConfig(currentUserId)
+            _isBusy.value = false
+            result.onSuccess {
+                _feedback.tryEmit("Admin UPI ID & QR deleted")
+                onComplete()
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to delete Admin UPI/QR")
+            }
+        }
+    }
+
     fun saveDownloadLink(downloadLink: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
@@ -662,18 +733,146 @@ class TradingViewModel(
         amount: Double,
         note: String,
         onComplete: () -> Unit = {}
+    ) = adjustClientFunds(client, amount, isDebit = false, note = note, onComplete = onComplete)
+
+    fun adjustClientFunds(
+        client: UserWallet,
+        amount: Double,
+        isDebit: Boolean,
+        note: String,
+        onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.adminTransferFundsToClient(client.userId, amount, note)
+            val result = repository.adminAdjustClientFunds(client.userId, amount, isDebit, note)
             _isBusy.value = false
             result.onSuccess { refCode ->
+                val verb = if (isDebit) "Reduced" else "Transferred"
                 _feedback.tryEmit(
-                    "Transferred $${String.format("%.2f", amount)} to ${client.displayName} • Ref $refCode"
+                    "$verb $${String.format("%.2f", amount)} ${if (isDebit) "from" else "to"} ${client.displayName} • Ref $refCode"
                 )
                 onComplete()
             }.onFailure { err ->
-                _feedback.tryEmit(err.message ?: "Client transfer failed")
+                _feedback.tryEmit(err.message ?: "Client balance update failed")
+            }
+        }
+    }
+
+    fun updateClientProfile(
+        client: UserWallet,
+        displayName: String,
+        phone: String?,
+        email: String?,
+        kycStatus: String,
+        accountStatus: String,
+        upiId: String?,
+        upiPayeeName: String?,
+        clearUpi: Boolean,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.adminUpdateClientProfile(
+                targetUserId = client.userId,
+                displayName = displayName,
+                phone = phone,
+                email = email,
+                kycStatus = kycStatus,
+                accountStatus = accountStatus,
+                upiId = upiId,
+                upiPayeeName = upiPayeeName,
+                clearUpi = clearUpi
+            )
+            _isBusy.value = false
+            result.onSuccess {
+                val extra = if (clearUpi) " & UPI cleared" else ""
+                _feedback.tryEmit("Updated ${displayName.trim()}$extra ($accountStatus)")
+                onComplete()
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to update client account")
+            }
+        }
+    }
+
+    fun adminPlaceClientTrade(
+        client: UserWallet,
+        instrument: MarketInstrument,
+        side: OrderSide,
+        orderType: OrderType,
+        marginUsd: Double,
+        leverage: Int,
+        limitPrice: Double?,
+        onComplete: () -> Unit = {}
+    ) {
+        val execPrice = if (orderType == OrderType.LIMIT) (limitPrice ?: 0.0) else instrument.lastPrice
+        if (execPrice <= 0.0) {
+            _feedback.tryEmit("Waiting for live market price...")
+            return
+        }
+        if (marginUsd < 5.0) {
+            _feedback.tryEmit("Minimum trade margin is $5.00")
+            return
+        }
+        val notional = marginUsd * leverage
+        val quantity = notional / execPrice
+        val matchingOpen = managedClientPositions.value.firstOrNull {
+            it.symbol == instrument.symbol &&
+                it.status == PositionStatus.OPEN.name &&
+                ((side == OrderSide.BUY && it.side == "LONG") || (side == OrderSide.SELL && it.side == "SHORT"))
+        }
+
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.placeOrder(
+                userId = client.userId,
+                symbol = instrument.symbol,
+                baseAsset = instrument.baseAsset,
+                side = side,
+                orderType = orderType,
+                quantity = quantity,
+                executionPrice = execPrice,
+                leverage = leverage,
+                existingOpenPosition = matchingOpen
+            )
+            _isBusy.value = false
+            result.onSuccess { status ->
+                val sideLabel = if (side == OrderSide.BUY) "BUY" else "SELL"
+                val suffix = if (status == OrderStatus.FILLED) "filled" else "limit placed"
+                _feedback.tryEmit("${client.displayName}: $sideLabel ${instrument.baseAsset} $suffix @ $${formatCompactPrice(execPrice)}")
+                onComplete()
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Client trade failed")
+            }
+        }
+    }
+
+    fun adminCloseClientPosition(client: UserWallet, position: Position) {
+        val inst = instruments.value.firstOrNull { it.symbol == position.symbol }
+        val markPrice = inst?.lastPrice?.takeIf { it > 0.0 }
+            ?: OptionPricingEngine.markPriceForSymbol(position.symbol, instruments.value)
+            ?: position.entryPrice
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.closePosition(client.userId, position, markPrice)
+            _isBusy.value = false
+            result.onSuccess { pnl ->
+                val sign = if (pnl >= 0) "+" else "-"
+                _feedback.tryEmit("${client.displayName}: Closed ${position.symbol} ($sign$${String.format("%.2f", kotlin.math.abs(pnl))})")
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to close client position")
+            }
+        }
+    }
+
+    fun adminCancelClientOrder(client: UserWallet, order: TradeOrder) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.cancelOpenOrder(client.userId, order)
+            _isBusy.value = false
+            result.onSuccess {
+                _feedback.tryEmit("${client.displayName}: Cancelled limit order for ${order.symbol}")
+            }.onFailure { err ->
+                _feedback.tryEmit(err.message ?: "Failed to cancel client order")
             }
         }
     }

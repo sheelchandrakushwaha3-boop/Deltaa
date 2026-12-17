@@ -50,6 +50,15 @@ class TradingRepository(
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
+    private fun isCurrentUserAdmin(): Boolean =
+        isAdminEmail(auth.currentUser?.email)
+
+    private fun requireSelfOrAdmin(targetUserId: String): String {
+        val uid = requireUserId()
+        check(uid == targetUserId || isCurrentUserAdmin()) { "Signed-in user mismatch" }
+        return uid
+    }
+
     private fun userDoc(uid: String) = db.collection("users").document(uid)
     private fun positionsCol(uid: String) = userDoc(uid).collection("positions")
     private fun ordersCol(uid: String) = userDoc(uid).collection("orders")
@@ -107,11 +116,10 @@ class TradingRepository(
     }
 
     fun observePositions(userId: String): Flow<List<Position>> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "Signed-in user mismatch" }
-        val path = "users/$uid/positions"
+        val uid = requireSelfOrAdmin(userId)
+        val path = "users/$userId/positions"
         emitAll(
-            positionsCol(uid)
+            positionsCol(userId)
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snap ->
@@ -132,11 +140,10 @@ class TradingRepository(
     }
 
     fun observeOrders(userId: String): Flow<List<TradeOrder>> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "Signed-in user mismatch" }
-        val path = "users/$uid/orders"
+        val uid = requireSelfOrAdmin(userId)
+        val path = "users/$userId/orders"
         emitAll(
-            ordersCol(uid)
+            ordersCol(userId)
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .snapshots()
@@ -506,6 +513,46 @@ class TradingRepository(
         }
     }
 
+    suspend fun deleteAdminPaymentConfig(userId: String): Result<Unit> {
+        val path = "app_config/payment"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("User must be signed in with Google.")
+            check(currentUser.uid == userId) { "Signed-in user mismatch" }
+            require(isAdminEmail(currentUser.email)) {
+                "Only Admin can delete payment UPI ID & QR."
+            }
+
+            db.runTransaction { tx ->
+                val configRef = adminPaymentDoc()
+                val configSnap = tx.get(configRef)
+                val userRef = userDoc(currentUser.uid)
+                val userSnap = tx.get(userRef)
+
+                if (configSnap.exists()) {
+                    tx.delete(configRef)
+                }
+                if (userSnap.exists()) {
+                    tx.update(
+                        userRef,
+                        mapOf(
+                            "upiId" to FieldValue.delete(),
+                            "upiPayeeName" to FieldValue.delete(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveDownloadLink(
         userId: String,
         downloadLink: String
@@ -755,23 +802,31 @@ class TradingRepository(
             val refCode = customRefCode?.trim()?.take(32)?.takeIf { it.length >= 4 }
                 ?: generateRefCode("REQ")
 
-            val reqRef = depositRequestsCol().document()
-            reqRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "clientName" to safeName,
-                    "clientEmail" to safeEmail,
-                    "clientPhone" to safePhone,
-                    "amount" to amount,
-                    "method" to safeMethod,
-                    "destination" to safeDest,
-                    "referenceCode" to refCode,
-                    "status" to "PENDING",
-                    "creditedAmount" to 0.0,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            db.runTransaction { tx ->
+                val reqRef = depositRequestsCol().document()
+                val walletSnap = tx.get(userDoc(uid))
+                if (walletSnap.exists() && walletSnap.getString("accountStatus") == "SUSPENDED") {
+                    throw IllegalStateException("Account is suspended by Admin. Contact support to reactivate.")
+                }
+                tx.set(
+                    reqRef,
+                    mapOf(
+                        "userId" to uid,
+                        "clientName" to safeName,
+                        "clientEmail" to safeEmail,
+                        "clientPhone" to safePhone,
+                        "amount" to amount,
+                        "method" to safeMethod,
+                        "destination" to safeDest,
+                        "referenceCode" to refCode,
+                        "status" to "PENDING",
+                        "creditedAmount" to 0.0,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                null
+            }.await()
             Result.success(refCode)
         } catch (e: CancellationException) {
             throw e
@@ -879,16 +934,30 @@ class TradingRepository(
         targetUserId: String,
         amount: Double,
         note: String = "Admin Transfer"
+    ): Result<String> = adminAdjustClientFunds(
+        targetUserId = targetUserId,
+        amount = amount,
+        isDebit = false,
+        note = note
+    )
+
+    suspend fun adminAdjustClientFunds(
+        targetUserId: String,
+        amount: Double,
+        isDebit: Boolean,
+        note: String = if (isDebit) "Admin Balance Reduction" else "Admin Wallet Credit"
     ): Result<String> {
         val path = "users/$targetUserId"
         return try {
             val currentUser = auth.currentUser
                 ?: throw IllegalStateException("Admin must be signed in.")
-            require(isAdminEmail(currentUser.email)) { "Only Admin can transfer funds to clients." }
+            require(isAdminEmail(currentUser.email)) { "Only Admin can adjust client funds." }
             require(targetUserId.isNotBlank()) { "Select a client wallet first." }
-            require(amount in 1.0..10_000_000.0) { "Transfer amount must be between $1 and $10,000,000" }
-            val safeNote = note.trim().take(80).ifBlank { "Admin Wallet Credit" }
-            val refCode = generateRefCode("ADM")
+            require(amount in 1.0..10_000_000.0) { "Amount must be between $1 and $10,000,000" }
+            val safeNote = note.trim().take(80).ifBlank {
+                if (isDebit) "Admin Balance Reduction" else "Admin Wallet Credit"
+            }
+            val refCode = generateRefCode(if (isDebit) "ADJ" else "ADM")
 
             db.runTransaction { tx ->
                 val walletRef = userDoc(targetUserId)
@@ -898,24 +967,42 @@ class TradingRepository(
                 }
                 val currentBal = walletSnap.getDouble("cashBalance") ?: 0.0
                 val currentDep = walletSnap.getDouble("totalDeposited") ?: 0.0
+                val currentPay = walletSnap.getDouble("totalPayout") ?: 0.0
 
-                tx.update(
-                    walletRef,
-                    mapOf(
-                        "cashBalance" to (currentBal + amount),
-                        "totalDeposited" to (currentDep + amount),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                if (isDebit) {
+                    if (currentBal + 1e-6 < amount) {
+                        throw IllegalStateException(
+                            "Client balance ($${String.format("%.2f", currentBal)}) is less than deduction amount."
+                        )
+                    }
+                    val nextBal = max(0.0, currentBal - amount)
+                    tx.update(
+                        walletRef,
+                        mapOf(
+                            "cashBalance" to nextBal,
+                            "totalPayout" to (currentPay + amount),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
+                } else {
+                    tx.update(
+                        walletRef,
+                        mapOf(
+                            "cashBalance" to (currentBal + amount),
+                            "totalDeposited" to (currentDep + amount),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
 
                 val txRef = transactionsCol(targetUserId).document()
                 tx.set(
                     txRef,
                     mapOf(
                         "userId" to targetUserId,
-                        "type" to TransactionType.DEPOSIT.name,
+                        "type" to if (isDebit) TransactionType.PAYOUT.name else TransactionType.DEPOSIT.name,
                         "amount" to amount,
-                        "method" to "Admin Transfer",
+                        "method" to if (isDebit) "Admin Debit" else "Admin Transfer",
                         "destination" to safeNote,
                         "referenceCode" to refCode,
                         "status" to "COMPLETED",
@@ -930,6 +1017,80 @@ class TradingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateClientProfile(
+        targetUserId: String,
+        displayName: String,
+        phone: String?,
+        email: String?,
+        kycStatus: String,
+        accountStatus: String,
+        upiId: String?,
+        upiPayeeName: String?,
+        clearUpi: Boolean
+    ): Result<Unit> {
+        val path = "users/$targetUserId"
+        return try {
+            val currentUser = auth.currentUser
+                ?: throw IllegalStateException("Admin must be signed in.")
+            require(isAdminEmail(currentUser.email)) { "Only Admin can edit client details." }
+            require(targetUserId.isNotBlank()) { "Select a client first." }
+
+            val safeName = displayName.trim().take(80)
+            require(safeName.isNotEmpty()) { "Client display name cannot be empty." }
+            require(kycStatus in setOf("PENDING", "SUBMITTED", "VERIFIED")) { "Invalid KYC status" }
+            require(accountStatus in setOf("ACTIVE", "SUSPENDED")) { "Invalid account status" }
+
+            val cleanPhone = phone?.trim()?.take(20)?.takeIf { it.isNotEmpty() }
+            if (cleanPhone != null) {
+                require(cleanPhone.length in 7..20 && cleanPhone.count { it.isDigit() } >= 10) {
+                    "Enter a valid 10-digit Mobile Number"
+                }
+            }
+            val cleanEmail = email?.trim()?.take(120)?.takeIf { it.isNotEmpty() }
+            if (cleanEmail != null) {
+                require(cleanEmail.length in 5..120 && cleanEmail.contains("@") && cleanEmail.contains(".")) {
+                    "Enter a valid Mail ID"
+                }
+            }
+
+            val cleanUpi = upiId?.trim()?.take(80)?.takeIf { it.isNotEmpty() }
+            if (!clearUpi && cleanUpi != null) {
+                require(cleanUpi.length in 3..80 && cleanUpi.contains("@")) {
+                    "Enter a valid UPI ID (e.g. name@okaxis)"
+                }
+            }
+            val cleanPayee = upiPayeeName?.trim()?.take(80)?.takeIf { it.isNotEmpty() } ?: safeName
+
+            val updates = mutableMapOf<String, Any>(
+                "displayName" to safeName,
+                "kycStatus" to kycStatus,
+                "accountStatus" to accountStatus,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanPhone != null) {
+                updates["kycPhone"] = cleanPhone
+            }
+            if (cleanEmail != null) {
+                updates["kycEmail"] = cleanEmail
+            }
+            if (clearUpi) {
+                updates["upiId"] = FieldValue.delete()
+                updates["upiPayeeName"] = FieldValue.delete()
+            } else if (cleanUpi != null) {
+                updates["upiId"] = cleanUpi
+                updates["upiPayeeName"] = cleanPayee
+            }
+
+            userDoc(targetUserId).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -955,6 +1116,9 @@ class TradingRepository(
                 val walletSnap = tx.get(walletRef)
                 if (!walletSnap.exists()) {
                     throw IllegalStateException("Wallet not initialized.")
+                }
+                if (walletSnap.getString("accountStatus") == "SUSPENDED" && !isCurrentUserAdmin()) {
+                    throw IllegalStateException("Account is suspended by Admin. Contact support to reactivate.")
                 }
                 val currentBal = walletSnap.getDouble("cashBalance") ?: 0.0
                 val currentPayout = walletSnap.getDouble("totalPayout") ?: 0.0
@@ -1011,8 +1175,7 @@ class TradingRepository(
     ): Result<OrderStatus> {
         val path = "users/$userId/orders"
         return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
+            requireSelfOrAdmin(userId)
             require(symbol.length in 3..20 && baseAsset.length in 1..12) { "Invalid market pair" }
             require(quantity > 0.0 && executionPrice > 0.0) { "Quantity and price must be positive" }
             require(leverage in 1..50) { "Leverage must be between 1x and 50x" }
@@ -1025,10 +1188,13 @@ class TradingRepository(
             val orderStatus = if (orderType == OrderType.MARKET) OrderStatus.FILLED else OrderStatus.OPEN
 
             db.runTransaction { tx ->
-                val walletRef = userDoc(uid)
+                val walletRef = userDoc(userId)
                 val walletSnap = tx.get(walletRef)
                 if (!walletSnap.exists()) {
                     throw IllegalStateException("Wallet is initializing. Please wait a moment.")
+                }
+                if (walletSnap.getString("accountStatus") == "SUSPENDED" && !isCurrentUserAdmin()) {
+                    throw IllegalStateException("Account is suspended by Admin. Contact support to reactivate.")
                 }
                 val currentBal = walletSnap.getDouble("cashBalance") ?: 0.0
                 if (currentBal + 1e-6 < totalReserve) {
@@ -1044,7 +1210,7 @@ class TradingRepository(
                     existingOpenPosition.side == targetPosSide.name &&
                     existingOpenPosition.status == PositionStatus.OPEN.name
                 ) {
-                    positionsCol(uid).document(existingOpenPosition.id)
+                    positionsCol(userId).document(existingOpenPosition.id)
                 } else null
 
                 val matchingPosSnap = matchingPosRef?.let { tx.get(it) }
@@ -1057,11 +1223,11 @@ class TradingRepository(
                     )
                 )
 
-                val orderRef = ordersCol(uid).document()
+                val orderRef = ordersCol(userId).document()
                 tx.set(
                     orderRef,
                     mapOf(
-                        "userId" to uid,
+                        "userId" to userId,
                         "symbol" to symbol,
                         "side" to side.name,
                         "orderType" to orderType.name,
@@ -1095,11 +1261,11 @@ class TradingRepository(
                             )
                         )
                     } else {
-                        val posRef = positionsCol(uid).document()
+                        val posRef = positionsCol(userId).document()
                         tx.set(
                             posRef,
                             mapOf(
-                                "userId" to uid,
+                                "userId" to userId,
                                 "symbol" to symbol,
                                 "baseAsset" to baseAsset,
                                 "side" to targetPosSide.name,
@@ -1135,8 +1301,7 @@ class TradingRepository(
     ): Result<Unit> {
         val path = "users/$userId/orders/${order.id}"
         return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
+            requireSelfOrAdmin(userId)
             require(order.id.isNotBlank()) { "Order ID required" }
 
             val targetPosSide = if (OrderSide.safeValueOf(order.side) == OrderSide.BUY) {
@@ -1149,7 +1314,7 @@ class TradingRepository(
             val fee = notional * 0.0005
 
             db.runTransaction { tx ->
-                val orderRef = ordersCol(uid).document(order.id)
+                val orderRef = ordersCol(userId).document(order.id)
                 val snap = tx.get(orderRef)
                 if (!snap.exists() || snap.getString("status") != OrderStatus.OPEN.name) {
                     return@runTransaction null
@@ -1167,11 +1332,11 @@ class TradingRepository(
                     )
                 )
 
-                val posRef = positionsCol(uid).document()
+                val posRef = positionsCol(userId).document()
                 tx.set(
                     posRef,
                     mapOf(
-                        "userId" to uid,
+                        "userId" to userId,
                         "symbol" to order.symbol,
                         "baseAsset" to baseAsset,
                         "side" to targetPosSide.name,
@@ -1200,13 +1365,12 @@ class TradingRepository(
     suspend fun cancelOpenOrder(userId: String, order: TradeOrder): Result<Unit> {
         val path = "users/$userId/orders/${order.id}"
         return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
+            requireSelfOrAdmin(userId)
             require(order.id.isNotBlank()) { "Order ID required" }
 
             db.runTransaction { tx ->
-                val orderRef = ordersCol(uid).document(order.id)
-                val walletRef = userDoc(uid)
+                val orderRef = ordersCol(userId).document(order.id)
+                val walletRef = userDoc(userId)
                 val orderSnap = tx.get(orderRef)
                 val walletSnap = tx.get(walletRef)
 
@@ -1245,16 +1409,15 @@ class TradingRepository(
     suspend fun closePosition(userId: String, position: Position, markPrice: Double): Result<Double> {
         val path = "users/$userId/positions/${position.id}"
         return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
+            requireSelfOrAdmin(userId)
             require(position.id.isNotBlank()) { "Position ID required" }
             require(markPrice > 0.0) { "Live mark price unavailable" }
 
             var netPnl = 0.0
 
             db.runTransaction { tx ->
-                val posRef = positionsCol(uid).document(position.id)
-                val walletRef = userDoc(uid)
+                val posRef = positionsCol(userId).document(position.id)
+                val walletRef = userDoc(userId)
                 val posSnap = tx.get(posRef)
                 val walletSnap = tx.get(walletRef)
 
@@ -1299,11 +1462,11 @@ class TradingRepository(
                 )
 
                 val closeSide = if (posSide == PositionSide.LONG) OrderSide.SELL else OrderSide.BUY
-                val orderRef = ordersCol(uid).document()
+                val orderRef = ordersCol(userId).document()
                 tx.set(
                     orderRef,
                     mapOf(
-                        "userId" to uid,
+                        "userId" to userId,
                         "symbol" to position.symbol,
                         "side" to closeSide.name,
                         "orderType" to OrderType.MARKET.name,

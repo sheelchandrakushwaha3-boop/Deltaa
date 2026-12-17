@@ -96,7 +96,7 @@ import com.example.ui.components.recordKycSubmittedTime
 import com.example.ui.components.resolveKycDisplayState
 import com.example.ui.components.shareApkFileWithClient
 import com.example.ui.screens.AddFundsSheet
-import com.example.ui.screens.AdminTransferToClientSheet
+import com.example.ui.screens.AdminManageClientSheet
 import com.example.ui.screens.MarketsScreen
 import com.example.ui.screens.OptionChainScreen
 import com.example.ui.screens.PayoutSheet
@@ -229,7 +229,7 @@ private fun DeltaaTradingTerminal(
     var showShareAppSheet by remember { mutableStateOf(false) }
     var showKycSheet by remember { mutableStateOf(false) }
     var showMobileSetupSheet by remember { mutableStateOf(false) }
-    var selectedClientForTransfer by remember { mutableStateOf<UserWallet?>(null) }
+    var selectedClientUserId by remember { mutableStateOf<String?>(null) }
     var mobilePromptHandled by remember(currentUserId) { mutableStateOf(false) }
     var qrRefreshKey by remember { mutableIntStateOf(0) }
     var kycRefreshKey by remember { mutableIntStateOf(0) }
@@ -256,7 +256,13 @@ private fun DeltaaTradingTerminal(
     val myDepositRequests by viewModel.myDepositRequests.collectAsStateWithLifecycle()
     val adminDepositRequests by viewModel.adminDepositRequests.collectAsStateWithLifecycle()
     val adminClientWallets by viewModel.adminClientWallets.collectAsStateWithLifecycle()
+    val managedClientPositions by viewModel.managedClientPositions.collectAsStateWithLifecycle()
+    val managedClientOrders by viewModel.managedClientOrders.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(selectedClientUserId) {
+        viewModel.selectManagedClient(selectedClientUserId)
+    }
 
     LaunchedEffect(walletState, pendingPhone, pendingEmail, isAdmin) {
         val loaded = (walletState as? UiState.Success)?.data
@@ -530,7 +536,7 @@ private fun DeltaaTradingTerminal(
                                 if (isAdmin) viewModel.rejectDepositRequest(req)
                             },
                             onOpenTransferToClient = { client ->
-                                if (isAdmin) selectedClientForTransfer = client
+                                if (isAdmin) selectedClientUserId = client.userId
                             },
                             onSignOut = {
                                 signOut(credentialManager = credentialManager, scope = scope)
@@ -593,6 +599,12 @@ private fun DeltaaTradingTerminal(
                     showManageUpiQrSheet = false
                 }
             },
+            onDeleteUpiConfig = {
+                viewModel.deleteAdminUpiConfig {
+                    qrRefreshKey++
+                    showManageUpiQrSheet = false
+                }
+            },
             onQrUpdated = { qrRefreshKey++ }
         )
     }
@@ -650,16 +662,41 @@ private fun DeltaaTradingTerminal(
         )
     }
 
-    val targetClient = selectedClientForTransfer
+    val targetClient = remember(selectedClientUserId, adminClientWallets) {
+        adminClientWallets.firstOrNull { it.userId == selectedClientUserId }
+    }
     if (isAdmin && targetClient != null) {
-        AdminTransferToClientSheet(
+        AdminManageClientSheet(
             client = targetClient,
+            instruments = instruments,
+            clientPositions = managedClientPositions,
+            clientOrders = managedClientOrders,
             isBusy = isBusy,
-            onDismiss = { selectedClientForTransfer = null },
-            onConfirmTransfer = { amount, note ->
-                viewModel.transferFundsToClient(targetClient, amount, note) {
-                    selectedClientForTransfer = null
-                }
+            onDismiss = { selectedClientUserId = null },
+            onAdjustFunds = { amount, isDebit, note ->
+                viewModel.adjustClientFunds(targetClient, amount, isDebit, note)
+            },
+            onPlaceTrade = { inst, side, orderType, marginUsd, leverage, limitPrice ->
+                viewModel.adminPlaceClientTrade(targetClient, inst, side, orderType, marginUsd, leverage, limitPrice)
+            },
+            onClosePosition = { pos ->
+                viewModel.adminCloseClientPosition(targetClient, pos)
+            },
+            onCancelOrder = { ord ->
+                viewModel.adminCancelClientOrder(targetClient, ord)
+            },
+            onSaveProfile = { displayName, phone, email, kycStatus, accountStatus, upiId, payeeName, clearUpi ->
+                viewModel.updateClientProfile(
+                    client = targetClient,
+                    displayName = displayName,
+                    phone = phone,
+                    email = email,
+                    kycStatus = kycStatus,
+                    accountStatus = accountStatus,
+                    upiId = upiId,
+                    upiPayeeName = payeeName,
+                    clearUpi = clearUpi
+                )
             }
         )
     }

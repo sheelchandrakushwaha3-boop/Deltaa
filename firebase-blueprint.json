@@ -58,6 +58,11 @@
           "enum": ["PENDING", "SUBMITTED", "VERIFIED"],
           "description": "KYC verification status."
         },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"],
+          "description": "Admin-controlled client trading account status."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

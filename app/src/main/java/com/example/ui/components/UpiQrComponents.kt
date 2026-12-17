@@ -224,6 +224,7 @@ fun ManageUpiQrSheet(
     isBusy: Boolean,
     onDismiss: () -> Unit,
     onSaveUpiConfig: (upiId: String, payeeName: String, qrBase64: String?) -> Unit,
+    onDeleteUpiConfig: (() -> Unit)? = null,
     onQrUpdated: () -> Unit
 ) {
     val context = LocalContext.current
@@ -476,10 +477,39 @@ fun ManageUpiQrSheet(
                     .height(52.dp)
                     .testTag("save_upi_qr_button")
             ) {
-                if (isBusy) {
+            if (isBusy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
                 } else {
                     Text("Save UPI ID & QR", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (onDeleteUpiConfig != null && (!initialUpiId.isNullOrBlank() || previewBitmap != null)) {
+                OutlinedButton(
+                    onClick = {
+                        deleteCustomQrImage(context, userId)
+                        qrRemovedExplicitly = true
+                        upiIdInput = ""
+                        qrVersion++
+                        onQrUpdated()
+                        onDeleteUpiConfig()
+                    },
+                    enabled = !isBusy,
+                    border = BorderStroke(1.dp, DeltaCrimson.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaCrimson),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("delete_admin_upi_qr_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete UPI & QR",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Delete UPI ID & QR", fontWeight = FontWeight.SemiBold)
                 }
             }
 

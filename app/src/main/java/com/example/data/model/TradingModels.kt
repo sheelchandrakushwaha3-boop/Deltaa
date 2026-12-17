@@ -98,6 +98,7 @@ data class UserWallet(
     val kycAadhaarAttached: Boolean? = null,
     val kycLivePhotoAttached: Boolean? = null,
     val kycStatus: String? = null,
+    val accountStatus: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
