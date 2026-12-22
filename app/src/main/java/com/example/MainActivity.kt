@@ -107,6 +107,7 @@ import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
 import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.DeltaaExchangeTheme
 import com.example.ui.theme.InkPrimary
@@ -131,7 +132,7 @@ private enum class MainTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    MARKETS("Markets", Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Outlined.ShowChart, "nav_markets"),
+    MARKETS("Home", Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Outlined.ShowChart, "nav_markets"),
     TRADE("Trade", Icons.Filled.CandlestickChart, Icons.Outlined.CandlestickChart, "nav_trade"),
     OPTIONS("Options", Icons.Filled.TableChart, Icons.Outlined.TableChart, "nav_options"),
     POSITIONS("Positions", Icons.Filled.Layers, Icons.Outlined.Layers, "nav_positions"),
@@ -366,9 +367,9 @@ private fun DeltaaTradingTerminal(
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = DeltaMint,
-                                    selectedTextColor = DeltaMint,
-                                    indicatorColor = DeltaMintContainer,
+                                    selectedIconColor = DeltaOrange,
+                                    selectedTextColor = DeltaOrange,
+                                    indicatorColor = DeltaOrangeContainer,
                                     unselectedIconColor = InkSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
@@ -402,9 +403,9 @@ private fun DeltaaTradingTerminal(
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = DeltaMint,
-                                    selectedTextColor = DeltaMint,
-                                    indicatorColor = DeltaMintContainer,
+                                    selectedIconColor = DeltaOrange,
+                                    selectedTextColor = DeltaOrange,
+                                    indicatorColor = DeltaOrangeContainer,
                                     unselectedIconColor = InkSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
@@ -421,6 +422,8 @@ private fun DeltaaTradingTerminal(
                             portfolio = portfolio,
                             connectionStatus = connectionStatus,
                             isAdmin = isAdmin,
+                            isKycVerified = kycState.isVerified,
+                            kycRemainingMillis = kycState.remainingMillis,
                             onSelectMarket = { symbol ->
                                 viewModel.selectMarket(symbol)
                                 activeTab = MainTab.TRADE
@@ -440,7 +443,13 @@ private fun DeltaaTradingTerminal(
                                 submittedPayoutRef = null
                                 showPayoutSheet = true
                             },
-                            onOpenShareApp = { if (isAdmin) showShareAppSheet = true }
+                            onOpenShareApp = { if (isAdmin) showShareAppSheet = true },
+                            onOpenKyc = { showKycSheet = true },
+                            onOpenWallet = { activeTab = MainTab.WALLET },
+                            onOpenManageUpiQr = {
+                                if (isAdmin) showManageUpiQrSheet = true else showAddFundsSheet = true
+                            },
+                            onEditMobileNumber = { showMobileSetupSheet = true }
                         )
 
                         MainTab.TRADE -> TradeScreen(
