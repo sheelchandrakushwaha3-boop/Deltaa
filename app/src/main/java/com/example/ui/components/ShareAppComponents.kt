@@ -62,9 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaCrimson
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -309,7 +311,7 @@ fun ShareDownloadSheet(
                             }
                         },
                         enabled = !isPreparingApk,
-                        colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                        colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -349,14 +351,14 @@ fun ShareDownloadSheet(
                             onClick = {
                                 shareClientAppOnWhatsApp(context, activeDownloadUrl)
                             },
-                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("share_whatsapp_button")
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = "Share Link on WhatsApp", tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Share, contentDescription = "Share Link on WhatsApp", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("WhatsApp Link")
                         }
@@ -419,14 +421,14 @@ fun ShareDownloadSheet(
                                 }
                             },
                             enabled = !isBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = TerminalElevated, contentColor = DeltaMint),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("save_download_link_button")
                         ) {
                             if (isBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = DeltaMint, strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = OnDeltaOrange, strokeWidth = 2.dp)
                             } else {
                                 Text("Save Link", fontWeight = FontWeight.SemiBold)
                             }
@@ -501,7 +503,7 @@ fun ShareDownloadSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) DeltaMintContainer else Color.Transparent)
+                                    .background(if (selected) DeltaOrangeContainer else Color.Transparent)
                                     .clickable { qrMode = mode }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -509,7 +511,7 @@ fun ShareDownloadSheet(
                                 Text(
                                     text = mode.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) DeltaMint else InkSecondary
+                                    color = if (selected) DeltaOrange else InkSecondary
                                 )
                             }
                         }

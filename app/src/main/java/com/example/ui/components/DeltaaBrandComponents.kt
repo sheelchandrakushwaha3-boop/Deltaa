@@ -63,7 +63,6 @@ import com.example.data.model.OrderBookSnapshot
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -145,7 +144,7 @@ fun DeltaaHeaderBrand(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, DeltaIconOrange.copy(alpha = 0.5f), RoundedCornerShape(9.dp)),
+                .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
             contentScale = ContentScale.Crop
         )
         Column {

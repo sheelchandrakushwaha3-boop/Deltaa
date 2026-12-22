@@ -82,9 +82,11 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -176,7 +178,7 @@ fun OptionChainScreen(
                     Icon(
                         imageVector = Icons.Default.TableChart,
                         contentDescription = "Option Chain",
-                        tint = DeltaIconOrange,
+                        tint = DeltaMint,
                         modifier = Modifier.size(22.dp)
                     )
                     Column {
@@ -257,8 +259,8 @@ fun OptionChainScreen(
                         onClick = { selectedCategory = null },
                         label = { Text("All (${instruments.size})") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DeltaMintContainer,
-                            selectedLabelColor = DeltaMint,
+                            selectedContainerColor = DeltaOrangeContainer,
+                            selectedLabelColor = DeltaOrange,
                             containerColor = TerminalCard,
                             labelColor = InkSecondary
                         ),
@@ -266,7 +268,7 @@ fun OptionChainScreen(
                             enabled = true,
                             selected = selected,
                             borderColor = TerminalBorder,
-                            selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
+                            selectedBorderColor = DeltaOrange.copy(alpha = 0.7f)
                         )
                     )
                 }
@@ -277,8 +279,8 @@ fun OptionChainScreen(
                         onClick = { selectedCategory = cat },
                         label = { Text(cat.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DeltaMintContainer,
-                            selectedLabelColor = DeltaMint,
+                            selectedContainerColor = DeltaOrangeContainer,
+                            selectedLabelColor = DeltaOrange,
                             containerColor = TerminalCard,
                             labelColor = InkSecondary
                         ),
@@ -286,7 +288,7 @@ fun OptionChainScreen(
                             enabled = true,
                             selected = selected,
                             borderColor = TerminalBorder,
-                            selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
+                            selectedBorderColor = DeltaOrange.copy(alpha = 0.7f)
                         )
                     )
                 }
@@ -299,9 +301,9 @@ fun OptionChainScreen(
                 items(filteredUnderlyings, key = { "opt_u_${it.symbol}" }) { inst ->
                     val selected = inst.symbol == activeInstrument.symbol
                     Surface(
-                        color = if (selected) DeltaMintContainer else TerminalCard,
+                        color = if (selected) DeltaOrangeContainer else TerminalCard,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                        border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { onSelectUnderlying(inst.symbol) }
@@ -317,7 +319,7 @@ fun OptionChainScreen(
                                 Text(
                                     text = "${inst.name} (${inst.baseAsset})",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) DeltaMint else InkPrimary,
+                                    color = if (selected) DeltaOrange else InkPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
@@ -364,9 +366,9 @@ fun OptionChainScreen(
                         }
 
                         Surface(
-                            color = DeltaMintContainer,
+                            color = DeltaOrangeContainer,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -381,13 +383,13 @@ fun OptionChainScreen(
                                 Icon(
                                     imageVector = Icons.Default.CalendarMonth,
                                     contentDescription = "Change Expiry Date",
-                                    tint = DeltaIconOrange,
+                                    tint = DeltaMint,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = "Change Date",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = DeltaMint,
+                                    color = DeltaOrange,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -398,11 +400,11 @@ fun OptionChainScreen(
                         items(availableExpiries, key = { "exp_${it.dateCode}_${it.isCustom}" }) { expiry ->
                             val selected = selectedExpiry.dateCode == expiry.dateCode
                             Surface(
-                                color = if (selected) DeltaMintContainer else TerminalElevated,
+                                color = if (selected) DeltaOrangeContainer else TerminalElevated,
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) DeltaMint else TerminalBorder
+                                    color = if (selected) DeltaOrange else TerminalBorder
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
@@ -416,13 +418,13 @@ fun OptionChainScreen(
                                     Text(
                                         text = expiry.displayDate,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) DeltaMint else InkPrimary,
+                                        color = if (selected) DeltaOrange else InkPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = if (expiry.isCustom) "Custom • ${expiry.dteLabel}" else expiry.chipSubtitle,
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = if (selected) DeltaMint.copy(alpha = 0.9f) else InkMuted
+                                        color = if (selected) DeltaOrange.copy(alpha = 0.9f) else InkMuted
                                     )
                                 }
                             }
@@ -572,7 +574,7 @@ private fun OptionExpiryDatePickerDialog(
                 },
                 modifier = Modifier.testTag("confirm_expiry_date_button")
             ) {
-                Text("Select Date", color = DeltaMint, fontWeight = FontWeight.Bold)
+                Text("Select Date", color = DeltaOrange, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -587,20 +589,20 @@ private fun OptionExpiryDatePickerDialog(
             colors = DatePickerDefaults.colors(
                 containerColor = TerminalSurface,
                 titleContentColor = InkSecondary,
-                headlineContentColor = DeltaMint,
+                headlineContentColor = DeltaOrange,
                 weekdayContentColor = InkMuted,
                 subheadContentColor = InkSecondary,
                 navigationContentColor = InkPrimary,
                 yearContentColor = InkPrimary,
-                currentYearContentColor = DeltaMint,
-                selectedYearContentColor = OnDeltaMint,
-                selectedYearContainerColor = DeltaMint,
+                currentYearContentColor = DeltaOrange,
+                selectedYearContentColor = OnDeltaOrange,
+                selectedYearContainerColor = DeltaOrange,
                 dayContentColor = InkPrimary,
                 disabledDayContentColor = InkMuted.copy(alpha = 0.35f),
-                selectedDayContentColor = OnDeltaMint,
-                selectedDayContainerColor = DeltaMint,
-                todayContentColor = DeltaMint,
-                todayDateBorderColor = DeltaMint
+                selectedDayContentColor = OnDeltaOrange,
+                selectedDayContainerColor = DeltaOrange,
+                todayContentColor = DeltaOrange,
+                todayDateBorderColor = DeltaOrange
             )
         )
     }
@@ -929,7 +931,7 @@ private fun OptionOrderSheet(
                     color = InkSecondary
                 )
                 TextButton(onClick = onOpenAddFunds) {
-                    Text("+ Add Funds", color = DeltaMint, fontWeight = FontWeight.SemiBold)
+                    Text("+ Add Funds", color = DeltaOrange, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -958,9 +960,9 @@ private fun OptionOrderSheet(
                 listOf(1, 2, 5, 10).forEach { lev ->
                     val selected = leverage == lev
                     Surface(
-                        color = if (selected) DeltaMintContainer else TerminalElevated,
+                        color = if (selected) DeltaOrangeContainer else TerminalElevated,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                        border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
@@ -969,7 +971,7 @@ private fun OptionOrderSheet(
                         Text(
                             text = "${lev}x",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) DeltaMint else InkSecondary,
+                            color = if (selected) DeltaOrange else InkSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )

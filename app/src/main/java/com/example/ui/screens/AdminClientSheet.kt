@@ -85,9 +85,11 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -238,9 +240,9 @@ fun AdminManageClientSheet(
                 AdminClientTab.entries.forEach { tab ->
                     val selected = selectedTab == tab
                     Surface(
-                        color = if (selected) DeltaMintContainer else TerminalCard,
+                        color = if (selected) DeltaOrangeContainer else TerminalCard,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                        border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -252,7 +254,7 @@ fun AdminManageClientSheet(
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) DeltaMint else InkSecondary,
+                                color = if (selected) DeltaOrange else InkSecondary,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
                         }
@@ -310,9 +312,9 @@ private fun AdminClientFundsTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = if (!isDebit) DeltaMintContainer else TerminalCard,
+                color = if (!isDebit) DeltaOrangeContainer else TerminalCard,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (!isDebit) DeltaMint else TerminalBorder),
+                border = BorderStroke(1.dp, if (!isDebit) DeltaOrange else TerminalBorder),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -323,7 +325,7 @@ private fun AdminClientFundsTab(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = "+ Add Funds",
-                        color = if (!isDebit) DeltaMint else InkSecondary,
+                        color = if (!isDebit) DeltaOrange else InkSecondary,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -394,7 +396,7 @@ private fun AdminClientFundsTab(
                         Text(
                             text = if (isDebit) "-$$preset" else "+$$preset",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isDebit) DeltaCrimson else DeltaMint,
+                            color = if (isDebit) DeltaCrimson else DeltaOrange,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -442,8 +444,8 @@ private fun AdminClientFundsTab(
             },
             enabled = !isBusy,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isDebit) DeltaCrimson else DeltaMint,
-                contentColor = if (isDebit) OnDeltaCrimson else OnDeltaMint
+                containerColor = if (isDebit) DeltaCrimson else DeltaOrange,
+                contentColor = if (isDebit) OnDeltaCrimson else OnDeltaOrange
             ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
@@ -454,7 +456,7 @@ private fun AdminClientFundsTab(
             if (isBusy) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    color = if (isDebit) OnDeltaCrimson else OnDeltaMint,
+                    color = if (isDebit) OnDeltaCrimson else OnDeltaOrange,
                     strokeWidth = 2.dp
                 )
             } else {
@@ -517,9 +519,9 @@ private fun AdminClientTradeTab(
             instruments.forEach { inst ->
                 val selected = inst.symbol == activeInstrument?.symbol
                 Surface(
-                    color = if (selected) DeltaMintContainer else TerminalCard,
+                    color = if (selected) DeltaOrangeContainer else TerminalCard,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                    border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -533,7 +535,7 @@ private fun AdminClientTradeTab(
                         Text(
                             text = inst.baseAsset,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) DeltaMint else InkPrimary,
+                            color = if (selected) DeltaOrange else InkPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -599,9 +601,9 @@ private fun AdminClientTradeTab(
             OrderType.entries.forEach { ot ->
                 val sel = orderType == ot
                 Surface(
-                    color = if (sel) TerminalElevated else TerminalCard,
+                    color = if (sel) DeltaOrangeContainer else TerminalCard,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (sel) DeltaMint else TerminalBorder),
+                    border = BorderStroke(1.dp, if (sel) DeltaOrange else TerminalBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -612,7 +614,7 @@ private fun AdminClientTradeTab(
                         Text(
                             text = ot.name,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (sel) DeltaMint else InkSecondary,
+                            color = if (sel) DeltaOrange else InkSecondary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -627,9 +629,9 @@ private fun AdminClientTradeTab(
             listOf(1, 5, 10, 20, 50).forEach { lev ->
                 val sel = leverage == lev
                 Surface(
-                    color = if (sel) DeltaMintContainer else TerminalCard,
+                    color = if (sel) DeltaOrangeContainer else TerminalCard,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (sel) DeltaMint else TerminalBorder),
+                    border = BorderStroke(1.dp, if (sel) DeltaOrange else TerminalBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -640,7 +642,7 @@ private fun AdminClientTradeTab(
                         Text(
                             text = "${lev}x",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (sel) DeltaMint else InkSecondary,
+                            color = if (sel) DeltaOrange else InkSecondary,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -947,9 +949,9 @@ private fun AdminClientProfileTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = if (accountStatus == "ACTIVE") DeltaMintContainer else TerminalCard,
+                color = if (accountStatus == "ACTIVE") DeltaOrangeContainer else TerminalCard,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (accountStatus == "ACTIVE") DeltaMint else TerminalBorder),
+                border = BorderStroke(1.dp, if (accountStatus == "ACTIVE") DeltaOrange else TerminalBorder),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -962,9 +964,9 @@ private fun AdminClientProfileTab(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DeltaMint, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("ACTIVE", color = if (accountStatus == "ACTIVE") DeltaMint else InkSecondary, fontWeight = FontWeight.Bold)
+                    Text("ACTIVE", color = if (accountStatus == "ACTIVE") DeltaOrange else InkSecondary, fontWeight = FontWeight.Bold)
                 }
             }
             Surface(
@@ -998,9 +1000,9 @@ private fun AdminClientProfileTab(
             listOf("PENDING", "SUBMITTED", "VERIFIED").forEach { st ->
                 val sel = kycStatus == st
                 Surface(
-                    color = if (sel) DeltaMintContainer else TerminalCard,
+                    color = if (sel) DeltaOrangeContainer else TerminalCard,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (sel) DeltaMint else TerminalBorder),
+                    border = BorderStroke(1.dp, if (sel) DeltaOrange else TerminalBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -1011,7 +1013,7 @@ private fun AdminClientProfileTab(
                         Text(
                             text = st,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (sel) DeltaMint else InkSecondary,
+                            color = if (sel) DeltaOrange else InkSecondary,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -1158,8 +1160,8 @@ private fun AdminClientProfileTab(
                             )
                         },
                         enabled = !isBusy,
-                        border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                        border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1169,7 +1171,6 @@ private fun AdminClientProfileTab(
                         Icon(
                             imageVector = Icons.Default.UploadFile,
                             contentDescription = "Upload Client QR",
-                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1298,7 +1299,7 @@ private fun AdminClientProfileTab(
                 }
             },
             enabled = !isBusy,
-            colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+            colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()

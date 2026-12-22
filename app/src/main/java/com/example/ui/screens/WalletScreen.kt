@@ -96,10 +96,11 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
-import com.example.ui.theme.DeltaIconOrangeContainer
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -328,8 +329,8 @@ fun WalletScreen(
                         Button(
                             onClick = onOpenAddFunds,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = DeltaMint,
-                                contentColor = OnDeltaMint
+                                containerColor = DeltaOrange,
+                                contentColor = OnDeltaOrange
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -348,8 +349,8 @@ fun WalletScreen(
 
                         OutlinedButton(
                             onClick = onOpenPayout,
-                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -359,7 +360,6 @@ fun WalletScreen(
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = "Payout Funds",
-                                tint = DeltaIconOrange,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -412,7 +412,7 @@ fun WalletScreen(
                                     Icon(
                                         imageVector = Icons.Default.QrCode2,
                                         contentDescription = "UPI QR Setup",
-                                        tint = DeltaIconOrange,
+                                        tint = DeltaMint,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
@@ -445,8 +445,8 @@ fun WalletScreen(
 
                         OutlinedButton(
                             onClick = onManageUpiQr,
-                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier.testTag("manage_upi_qr_button")
@@ -586,14 +586,14 @@ fun WalletScreen(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(DeltaIconOrangeContainer)
-                                    .border(1.dp, DeltaIconOrange.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                                    .background(DeltaMintContainer)
+                                    .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
                                     contentDescription = "Share App & Download Link",
-                                    tint = DeltaIconOrange,
+                                    tint = DeltaMint,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -623,7 +623,7 @@ fun WalletScreen(
                         ) {
                             Button(
                                 onClick = onShareApkDirect,
-                                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
@@ -641,8 +641,8 @@ fun WalletScreen(
 
                             OutlinedButton(
                                 onClick = onOpenShareApp,
-                                border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                                border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
@@ -712,7 +712,7 @@ fun WalletScreen(
                         Text("Search client by mobile, name or email...", color = InkMuted)
                     },
                     leadingIcon = {
-                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaIconOrange)
+                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaMint)
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -820,7 +820,7 @@ fun WalletScreen(
                                 Icon(
                                     imageVector = Icons.Default.AccountBalanceWallet,
                                     contentDescription = "Empty wallet ledger",
-                                    tint = DeltaIconOrange,
+                                    tint = DeltaMint,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text("No Transactions Yet", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
@@ -1020,7 +1020,7 @@ fun AddFundsSheet(
                 Text("Add Funds to Wallet", style = MaterialTheme.typography.headlineSmall, color = InkPrimary)
                 if (isAdmin) {
                     TextButton(onClick = onOpenManageUpiQr) {
-                        Text("Setup UPI / QR", color = DeltaMint, fontWeight = FontWeight.SemiBold)
+                        Text("Setup UPI / QR", color = DeltaOrange, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1085,7 +1085,7 @@ fun AddFundsSheet(
                         Text(
                             text = "+$$preset",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DeltaMint,
+                            color = DeltaOrange,
                             modifier = Modifier.padding(vertical = 8.dp),
                             textAlign = TextAlign.Center
                         )
@@ -1103,9 +1103,9 @@ fun AddFundsSheet(
                         rowMethods.forEach { method ->
                             val selected = selectedMethod == method
                             Surface(
-                                color = if (selected) DeltaMintContainer else TerminalCard,
+                                color = if (selected) DeltaOrangeContainer else TerminalCard,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                                border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
@@ -1114,7 +1114,7 @@ fun AddFundsSheet(
                                 Text(
                                     text = method,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) DeltaMint else InkPrimary,
+                                    color = if (selected) DeltaOrange else InkPrimary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                                 )
                             }
@@ -1212,11 +1212,11 @@ fun AddFundsSheet(
                             )
                             OutlinedButton(
                                 onClick = onOpenManageUpiQr,
-                                border = BorderStroke(1.dp, DeltaMint),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                                border = BorderStroke(1.dp, DeltaOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Icon(Icons.Default.QrCode2, contentDescription = null, tint = DeltaIconOrange, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Add UPI ID or Upload QR Photo")
                             }
@@ -1259,15 +1259,15 @@ fun AddFundsSheet(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = TerminalElevated,
-                                        contentColor = DeltaMint
+                                        containerColor = DeltaOrange,
+                                        contentColor = OnDeltaOrange
                                     ),
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("open_upi_app_button")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open UPI App", tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open UPI App", modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Pay via App")
                                 }
@@ -1336,7 +1336,7 @@ fun AddFundsSheet(
                     }
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1344,7 +1344,7 @@ fun AddFundsSheet(
                     .testTag("confirm_deposit_button")
             ) {
                 if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaOrange, strokeWidth = 2.dp)
                 } else {
                     Text(
                         text = if (isAdmin) "Credit Admin Wallet" else "Submit Deposit Request to Admin",
@@ -1442,9 +1442,9 @@ private fun AdminDepositRequestCard(
                 )
 
                 Surface(
-                    color = DeltaMintContainer,
+                    color = DeltaOrangeContainer,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, DeltaMint),
+                    border = BorderStroke(1.dp, DeltaOrange),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { transferAmountText = "1000"; err = null }
@@ -1452,7 +1452,7 @@ private fun AdminDepositRequestCard(
                     Text(
                         text = "$1000",
                         style = MaterialTheme.typography.labelMedium,
-                        color = DeltaMint,
+                        color = DeltaOrange,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
                     )
@@ -1488,7 +1488,7 @@ private fun AdminDepositRequestCard(
                             onApprove(amt)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                    colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(0.6f)
                 ) {
@@ -1582,7 +1582,7 @@ private fun AdminClientWalletRow(
 
             Button(
                 onClick = onTransferClick,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.testTag("admin_transfer_client_${client.userId}")
@@ -1717,7 +1717,7 @@ fun AdminTransferToClientSheet(
                         Text(
                             text = "+$$preset",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DeltaMint,
+                            color = DeltaOrange,
                             modifier = Modifier.padding(vertical = 8.dp),
                             textAlign = TextAlign.Center
                         )
@@ -1754,7 +1754,7 @@ fun AdminTransferToClientSheet(
                     }
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1762,7 +1762,7 @@ fun AdminTransferToClientSheet(
                     .testTag("confirm_admin_client_transfer_button")
             ) {
                 if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaOrange, strokeWidth = 2.dp)
                 } else {
                     Text("Transfer to Client Wallet", fontWeight = FontWeight.Bold)
                 }
@@ -1826,7 +1826,7 @@ fun PayoutSheet(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Withdrawal Submitted",
-                            tint = DeltaIconOrange,
+                            tint = DeltaMint,
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
@@ -1851,7 +1851,7 @@ fun PayoutSheet(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                    colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1877,7 +1877,7 @@ fun PayoutSheet(
                         errorMsg = null
                     }
                 ) {
-                    Text("MAX", color = DeltaMint, fontWeight = FontWeight.Bold)
+                    Text("MAX", color = DeltaOrange, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -1928,9 +1928,9 @@ fun PayoutSheet(
                 methods.forEach { method ->
                     val selected = selectedMethod == method
                     Surface(
-                        color = if (selected) DeltaMintContainer else TerminalCard,
+                        color = if (selected) DeltaOrangeContainer else TerminalCard,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                        border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
@@ -1942,7 +1942,7 @@ fun PayoutSheet(
                         Text(
                             text = method,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) DeltaMint else InkPrimary,
+                            color = if (selected) DeltaOrange else InkPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
                         )
                     }
@@ -1986,7 +1986,7 @@ fun PayoutSheet(
                     }
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1994,7 +1994,7 @@ fun PayoutSheet(
                     .testTag("confirm_payout_button")
             ) {
                 if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaOrange, strokeWidth = 2.dp)
                 } else {
                     Text("Confirm & Send Payout (24h)", fontWeight = FontWeight.Bold)
                 }

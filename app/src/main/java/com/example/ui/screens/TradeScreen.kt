@@ -78,9 +78,10 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -190,13 +191,13 @@ fun TradeScreen(
                             Text(
                                 text = "All Coins",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = DeltaMint,
+                                color = DeltaOrange,
                                 fontWeight = FontWeight.Bold
                             )
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Select Coin",
-                                tint = DeltaIconOrange
+                                tint = DeltaMint
                             )
                         }
                     }
@@ -211,11 +212,11 @@ fun TradeScreen(
                     instruments.forEach { inst ->
                         val selected = inst.symbol == activeInstrument.symbol
                         Surface(
-                            color = if (selected) DeltaMintContainer else TerminalCard,
+                            color = if (selected) DeltaOrangeContainer else TerminalCard,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (selected) DeltaMint else TerminalBorder
+                                if (selected) DeltaOrange else TerminalBorder
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -230,7 +231,7 @@ fun TradeScreen(
                                 Text(
                                     text = "${inst.name} (${inst.baseAsset})",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) DeltaMint else InkPrimary
+                                    color = if (selected) DeltaOrange else InkPrimary
                                 )
                                 if (inst.lastPrice > 0.0) {
                                     Text(
@@ -337,14 +338,14 @@ fun TradeScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) DeltaMintContainer else Color.Transparent)
+                                    .background(if (selected) DeltaOrangeContainer else Color.Transparent)
                                     .clickable { onSelectTimeframe(tf) }
                                     .padding(horizontal = 9.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = tf.label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) DeltaMint else InkSecondary
+                                    color = if (selected) DeltaOrange else InkSecondary
                                 )
                             }
                         }
@@ -409,8 +410,8 @@ fun TradeScreen(
                             onClick = { activeDepthTab = tab },
                             label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TerminalElevated,
-                                selectedLabelColor = DeltaMint,
+                                selectedContainerColor = DeltaOrangeContainer,
+                                selectedLabelColor = DeltaOrange,
                                 containerColor = TerminalCard,
                                 labelColor = InkSecondary
                             ),
@@ -418,7 +419,7 @@ fun TradeScreen(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = TerminalBorder,
-                                selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
+                                selectedBorderColor = DeltaOrange.copy(alpha = 0.7f)
                             ),
                             modifier = Modifier.testTag("depth_tab_${tab.name.lowercase()}")
                         )
@@ -731,9 +732,9 @@ private fun OrderTicketCard(
                     OrderType.entries.forEach { type ->
                         val selected = orderType == type
                         Surface(
-                            color = if (selected) TerminalElevated else Color.Transparent,
+                            color = if (selected) DeltaOrangeContainer else Color.Transparent,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                            border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onOrderTypeChange(type) }
@@ -741,7 +742,7 @@ private fun OrderTicketCard(
                             Text(
                                 text = type.name,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) DeltaMint else InkSecondary,
+                                color = if (selected) DeltaOrange else InkSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -752,9 +753,9 @@ private fun OrderTicketCard(
                     listOf(1, 5, 10, 20).forEach { lev ->
                         val selected = leverage == lev
                         Surface(
-                            color = if (selected) DeltaMintContainer else TerminalElevated,
+                            color = if (selected) DeltaOrangeContainer else TerminalElevated,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (selected) DeltaMint else TerminalBorder),
+                            border = BorderStroke(1.dp, if (selected) DeltaOrange else TerminalBorder),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onLeverageChange(lev) }
@@ -762,7 +763,7 @@ private fun OrderTicketCard(
                             Text(
                                 text = "${lev}x",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) DeltaMint else InkSecondary,
+                                color = if (selected) DeltaOrange else InkSecondary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
@@ -806,7 +807,7 @@ private fun OrderTicketCard(
                     onClick = onOpenAddFunds,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) {
-                    Text("+ Add Funds", color = DeltaMint, style = MaterialTheme.typography.labelMedium)
+                    Text("+ Add Funds", color = DeltaOrange, style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -1020,7 +1021,7 @@ private fun MyTradeHistoryPanel(
                         onClick = onViewFullHistory,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("Full History", color = DeltaMint, style = MaterialTheme.typography.labelMedium)
+                        Text("Full History", color = DeltaOrange, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

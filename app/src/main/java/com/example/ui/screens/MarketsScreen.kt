@@ -66,9 +66,11 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -148,7 +150,7 @@ fun MarketsScreen(
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Share App & Download Link",
-                                tint = DeltaIconOrange
+                                tint = DeltaMint
                             )
                         }
                     }
@@ -280,8 +282,8 @@ fun MarketsScreen(
                         onClick = { selectedFilter = filter },
                         label = { Text(filter.label, style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DeltaMintContainer,
-                            selectedLabelColor = DeltaMint,
+                            selectedContainerColor = DeltaOrangeContainer,
+                            selectedLabelColor = DeltaOrange,
                             containerColor = TerminalCard,
                             labelColor = InkSecondary
                         ),
@@ -289,7 +291,7 @@ fun MarketsScreen(
                             enabled = true,
                             selected = selected,
                             borderColor = TerminalBorder,
-                            selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
+                            selectedBorderColor = DeltaOrange.copy(alpha = 0.7f)
                         ),
                         modifier = Modifier.testTag("market_filter_${filter.name.lowercase()}")
                     )
@@ -436,8 +438,8 @@ private fun PortfolioHeroCard(
                     Button(
                         onClick = onOpenAddFunds,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = DeltaMint,
-                            contentColor = OnDeltaMint
+                            containerColor = DeltaOrange,
+                            contentColor = OnDeltaOrange
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

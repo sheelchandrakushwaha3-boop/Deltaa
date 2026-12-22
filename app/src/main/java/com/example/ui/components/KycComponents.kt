@@ -73,9 +73,10 @@ import androidx.core.content.FileProvider
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -395,7 +396,7 @@ fun KycVerificationSheet(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = "KYC Verification",
-                        tint = DeltaIconOrange,
+                        tint = DeltaMint,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
@@ -492,8 +493,8 @@ fun KycVerificationSheet(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                        border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier
@@ -504,7 +505,6 @@ fun KycVerificationSheet(
                         Icon(
                             imageVector = Icons.Default.PhotoLibrary,
                             contentDescription = "Upload Aadhaar Photo",
-                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -569,8 +569,8 @@ fun KycVerificationSheet(
                     Button(
                         onClick = { requestCameraAndCapture(KycDocType.LIVE_PHOTO) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = TerminalElevated,
-                            contentColor = DeltaMint
+                            containerColor = DeltaOrange,
+                            contentColor = OnDeltaOrange
                         ),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -582,7 +582,6 @@ fun KycVerificationSheet(
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
                             contentDescription = "Take Live Photo",
-                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -693,7 +692,7 @@ private fun KycPhotoSectionCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "$title Ready",
-                        tint = DeltaIconOrange,
+                        tint = DeltaMint,
                         modifier = Modifier.size(20.dp)
                     )
                 }

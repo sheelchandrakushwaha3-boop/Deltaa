@@ -58,9 +58,11 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
+import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -201,7 +203,7 @@ fun PositionsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) TerminalElevated else Color.Transparent)
+                            .background(if (selected) DeltaOrangeContainer else Color.Transparent)
                             .clickable { selectedTab = tab }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -209,7 +211,7 @@ fun PositionsScreen(
                         Text(
                             text = "${tab.label}$countSuffix",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) DeltaMint else InkSecondary
+                            color = if (selected) DeltaOrange else InkSecondary
                         )
                     }
                 }
@@ -226,8 +228,8 @@ fun PositionsScreen(
                             onClick = { selectedExpiryFilter = null },
                             label = { Text("All Expiries") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = DeltaMintContainer,
-                                selectedLabelColor = DeltaMint,
+                                selectedContainerColor = DeltaOrangeContainer,
+                                selectedLabelColor = DeltaOrange,
                                 containerColor = TerminalCard,
                                 labelColor = InkSecondary
                             ),
@@ -235,7 +237,7 @@ fun PositionsScreen(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = TerminalBorder,
-                                selectedBorderColor = DeltaMint.copy(alpha = 0.5f)
+                                selectedBorderColor = DeltaOrange.copy(alpha = 0.7f)
                             )
                         )
                     }
@@ -598,7 +600,7 @@ private fun EmptyTradeState(
             Icon(
                 imageVector = Icons.Default.CandlestickChart,
                 contentDescription = title,
-                tint = DeltaIconOrange,
+                tint = DeltaMint,
                 modifier = Modifier.size(40.dp)
             )
             Text(title, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
@@ -610,7 +612,7 @@ private fun EmptyTradeState(
             )
             Button(
                 onClick = onCtaClick,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(ctaLabel, fontWeight = FontWeight.Bold)

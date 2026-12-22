@@ -60,11 +60,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.DeltaCrimson
-import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
+import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.OnDeltaMint
+import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.TerminalBorder
 import com.example.ui.theme.TerminalCard
 import com.example.ui.theme.TerminalSurface
@@ -440,8 +441,8 @@ fun ManageUpiQrSheet(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            border = BorderStroke(1.dp, DeltaMint.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
+                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -451,7 +452,6 @@ fun ManageUpiQrSheet(
                             Icon(
                                 imageVector = Icons.Default.UploadFile,
                                 contentDescription = "Upload QR Image",
-                                tint = DeltaIconOrange,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -522,7 +522,7 @@ fun ManageUpiQrSheet(
                     }
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = DeltaMint, contentColor = OnDeltaMint),
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -530,7 +530,7 @@ fun ManageUpiQrSheet(
                     .testTag("save_upi_qr_button")
             ) {
             if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaMint, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnDeltaOrange, strokeWidth = 2.dp)
                 } else {
                     Text("Save UPI ID & QR", fontWeight = FontWeight.Bold)
                 }
