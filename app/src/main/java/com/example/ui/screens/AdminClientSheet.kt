@@ -85,6 +85,7 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -961,7 +962,7 @@ private fun AdminClientProfileTab(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DeltaMint, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("ACTIVE", color = if (accountStatus == "ACTIVE") DeltaMint else InkSecondary, fontWeight = FontWeight.Bold)
                 }
@@ -1168,6 +1169,7 @@ private fun AdminClientProfileTab(
                         Icon(
                             imageVector = Icons.Default.UploadFile,
                             contentDescription = "Upload Client QR",
+                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))

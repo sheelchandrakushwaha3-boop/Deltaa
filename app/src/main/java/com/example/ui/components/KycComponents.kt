@@ -73,6 +73,7 @@ import androidx.core.content.FileProvider
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -394,7 +395,7 @@ fun KycVerificationSheet(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = "KYC Verification",
-                        tint = DeltaMint,
+                        tint = DeltaIconOrange,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
@@ -503,6 +504,7 @@ fun KycVerificationSheet(
                         Icon(
                             imageVector = Icons.Default.PhotoLibrary,
                             contentDescription = "Upload Aadhaar Photo",
+                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -580,6 +582,7 @@ fun KycVerificationSheet(
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
                             contentDescription = "Take Live Photo",
+                            tint = DeltaIconOrange,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -690,7 +693,7 @@ private fun KycPhotoSectionCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "$title Ready",
-                        tint = DeltaMint,
+                        tint = DeltaIconOrange,
                         modifier = Modifier.size(20.dp)
                     )
                 }

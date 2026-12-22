@@ -66,6 +66,7 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -147,7 +148,7 @@ fun MarketsScreen(
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Share App & Download Link",
-                                tint = DeltaMint
+                                tint = DeltaIconOrange
                             )
                         }
                     }

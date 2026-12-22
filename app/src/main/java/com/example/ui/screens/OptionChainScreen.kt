@@ -82,6 +82,7 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -175,7 +176,7 @@ fun OptionChainScreen(
                     Icon(
                         imageVector = Icons.Default.TableChart,
                         contentDescription = "Option Chain",
-                        tint = DeltaMint,
+                        tint = DeltaIconOrange,
                         modifier = Modifier.size(22.dp)
                     )
                     Column {
@@ -380,7 +381,7 @@ fun OptionChainScreen(
                                 Icon(
                                     imageVector = Icons.Default.CalendarMonth,
                                     contentDescription = "Change Expiry Date",
-                                    tint = DeltaMint,
+                                    tint = DeltaIconOrange,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(

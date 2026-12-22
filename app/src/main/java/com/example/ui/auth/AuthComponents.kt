@@ -71,6 +71,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.theme.DeltaCyan
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkPrimary
@@ -400,7 +401,7 @@ fun AuthScreen(
                         label = { Text("Mobile Number (10 digits)", color = InkSecondary) },
                         placeholder = { Text("+91 9876543210", color = InkSecondary.copy(alpha = 0.6f)) },
                         leadingIcon = {
-                            Icon(Icons.Default.PhoneAndroid, contentDescription = "Mobile Number", tint = DeltaMint)
+                            Icon(Icons.Default.PhoneAndroid, contentDescription = "Mobile Number", tint = DeltaIconOrange)
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
@@ -422,7 +423,7 @@ fun AuthScreen(
                         label = { Text("Mail ID (Email Address)", color = InkSecondary) },
                         placeholder = { Text("client@gmail.com", color = InkSecondary.copy(alpha = 0.6f)) },
                         leadingIcon = {
-                            Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaMint)
+                            Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaIconOrange)
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
@@ -572,6 +573,7 @@ fun AuthScreen(
                 Icon(
                     imageVector = Icons.Default.AdminPanelSettings,
                     contentDescription = "Admin Login",
+                    tint = DeltaIconOrange,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -612,7 +614,7 @@ private fun FeatureRow(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = DeltaMint,
+                tint = DeltaIconOrange,
                 modifier = Modifier.size(20.dp)
             )
         }

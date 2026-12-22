@@ -104,6 +104,8 @@ import com.example.ui.screens.PositionsScreen
 import com.example.ui.screens.TradeScreen
 import com.example.ui.screens.WalletScreen
 import com.example.ui.theme.DeltaCrimson
+import com.example.ui.theme.DeltaIconOrange
+import com.example.ui.theme.DeltaIconOrangeContainer
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaaExchangeTheme
@@ -364,9 +366,9 @@ private fun DeltaaTradingTerminal(
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = DeltaMint,
+                                    selectedIconColor = DeltaIconOrange,
                                     selectedTextColor = DeltaMint,
-                                    indicatorColor = DeltaMintContainer,
+                                    indicatorColor = DeltaIconOrangeContainer,
                                     unselectedIconColor = InkSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
@@ -400,9 +402,9 @@ private fun DeltaaTradingTerminal(
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = DeltaMint,
+                                    selectedIconColor = DeltaIconOrange,
                                     selectedTextColor = DeltaMint,
-                                    indicatorColor = DeltaMintContainer,
+                                    indicatorColor = DeltaIconOrangeContainer,
                                     unselectedIconColor = InkSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
@@ -748,7 +750,7 @@ private fun ClientMobileNumberSheet(
                 label = { Text("Mobile Number", color = InkSecondary) },
                 placeholder = { Text("+91 9876543210", color = InkSecondary.copy(alpha = 0.6f)) },
                 leadingIcon = {
-                    Icon(Icons.Default.PhoneAndroid, contentDescription = "Mobile Number", tint = DeltaMint)
+                    Icon(Icons.Default.PhoneAndroid, contentDescription = "Mobile Number", tint = DeltaIconOrange)
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
@@ -770,7 +772,7 @@ private fun ClientMobileNumberSheet(
                 label = { Text("Mail ID (Email)", color = InkSecondary) },
                 placeholder = { Text("client@gmail.com", color = InkSecondary.copy(alpha = 0.6f)) },
                 leadingIcon = {
-                    Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaMint)
+                    Icon(Icons.Default.Email, contentDescription = "Mail ID", tint = DeltaIconOrange)
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 singleLine = true,

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaCrimson
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -355,7 +356,7 @@ fun ShareDownloadSheet(
                                 .weight(1f)
                                 .testTag("share_whatsapp_button")
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = "Share Link on WhatsApp", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Share, contentDescription = "Share Link on WhatsApp", tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("WhatsApp Link")
                         }

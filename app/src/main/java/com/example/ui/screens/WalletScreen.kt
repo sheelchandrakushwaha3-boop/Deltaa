@@ -96,6 +96,8 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
+import com.example.ui.theme.DeltaIconOrange
+import com.example.ui.theme.DeltaIconOrangeContainer
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -357,6 +359,7 @@ fun WalletScreen(
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = "Payout Funds",
+                                tint = DeltaIconOrange,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -409,7 +412,7 @@ fun WalletScreen(
                                     Icon(
                                         imageVector = Icons.Default.QrCode2,
                                         contentDescription = "UPI QR Setup",
-                                        tint = DeltaMint,
+                                        tint = DeltaIconOrange,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
@@ -583,14 +586,14 @@ fun WalletScreen(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(DeltaMintContainer)
-                                    .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                                    .background(DeltaIconOrangeContainer)
+                                    .border(1.dp, DeltaIconOrange.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
                                     contentDescription = "Share App & Download Link",
-                                    tint = DeltaMint,
+                                    tint = DeltaIconOrange,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -709,7 +712,7 @@ fun WalletScreen(
                         Text("Search client by mobile, name or email...", color = InkMuted)
                     },
                     leadingIcon = {
-                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaMint)
+                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaIconOrange)
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -817,7 +820,7 @@ fun WalletScreen(
                                 Icon(
                                     imageVector = Icons.Default.AccountBalanceWallet,
                                     contentDescription = "Empty wallet ledger",
-                                    tint = DeltaMint,
+                                    tint = DeltaIconOrange,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text("No Transactions Yet", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
@@ -1213,7 +1216,7 @@ fun AddFundsSheet(
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaMint),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.QrCode2, contentDescription = null, tint = DeltaIconOrange, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Add UPI ID or Upload QR Photo")
                             }
@@ -1264,7 +1267,7 @@ fun AddFundsSheet(
                                         .weight(1f)
                                         .testTag("open_upi_app_button")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open UPI App", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open UPI App", tint = DeltaIconOrange, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Pay via App")
                                 }
@@ -1823,7 +1826,7 @@ fun PayoutSheet(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Withdrawal Submitted",
-                            tint = DeltaMint,
+                            tint = DeltaIconOrange,
                             modifier = Modifier.size(44.dp)
                         )
                         Text(

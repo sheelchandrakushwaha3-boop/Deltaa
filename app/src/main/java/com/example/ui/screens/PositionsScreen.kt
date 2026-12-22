@@ -58,6 +58,7 @@ import com.example.ui.theme.DeltaAmber
 import com.example.ui.theme.DeltaAmberContainer
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaCrimsonContainer
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.InkMuted
@@ -597,7 +598,7 @@ private fun EmptyTradeState(
             Icon(
                 imageVector = Icons.Default.CandlestickChart,
                 contentDescription = title,
-                tint = DeltaMint,
+                tint = DeltaIconOrange,
                 modifier = Modifier.size(40.dp)
             )
             Text(title, style = MaterialTheme.typography.titleMedium, color = InkPrimary)

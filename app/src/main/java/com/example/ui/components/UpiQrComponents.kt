@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.DeltaCrimson
+import com.example.ui.theme.DeltaIconOrange
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -450,6 +451,7 @@ fun ManageUpiQrSheet(
                             Icon(
                                 imageVector = Icons.Default.UploadFile,
                                 contentDescription = "Upload QR Image",
+                                tint = DeltaIconOrange,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
