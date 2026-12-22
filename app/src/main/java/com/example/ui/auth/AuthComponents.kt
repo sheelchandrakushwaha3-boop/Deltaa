@@ -74,6 +74,7 @@ import com.example.ui.theme.DeltaCyan
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.ObsidianBg
@@ -445,7 +446,7 @@ fun AuthScreen(
                         label = { Text("Your Name (Optional)", color = InkSecondary) },
                         placeholder = { Text("Client Name", color = InkSecondary.copy(alpha = 0.6f)) },
                         leadingIcon = {
-                            Icon(Icons.Default.Person, contentDescription = "Client Name", tint = InkSecondary)
+                            Icon(Icons.Default.Person, contentDescription = "Client Name", tint = IconSecondary)
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),

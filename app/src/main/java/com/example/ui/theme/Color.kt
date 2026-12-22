@@ -26,6 +26,9 @@ val DeltaOrange = Color(0xFFFF7A00)
 val DeltaOrangeContainer = Color(0xFF331D08)
 val OnDeltaOrange = Color(0xFF1A0B00)
 
-val InkPrimary = Color(0xFFF1F5F9)
-val InkSecondary = Color(0xFF94A3B8)
-val InkMuted = Color(0xFF64748B)
+val InkPrimary = Color(0xFFFF8C1A)
+val InkSecondary = Color(0xFFD97724)
+val InkMuted = Color(0xFFC06E27)
+
+val IconSecondary = Color(0xFF94A3B8)
+val IconMuted = Color(0xFF64748B)

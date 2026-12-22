@@ -87,6 +87,8 @@ import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.DeltaOrangeContainer
 import com.example.ui.theme.OnDeltaOrange
+import com.example.ui.theme.IconMuted
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -224,12 +226,12 @@ fun OptionChainScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search BTC, ETH, Apple, Gold, Silver or Strike...", color = InkMuted) },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = "Search Options", tint = InkMuted)
+                    Icon(Icons.Default.Search, contentDescription = "Search Options", tint = IconMuted)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = InkSecondary)
+                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = IconSecondary)
                         }
                     }
                 },

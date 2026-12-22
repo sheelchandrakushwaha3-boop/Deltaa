@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.DeltaCrimson
 import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaOrange
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.OnDeltaMint
@@ -419,7 +420,7 @@ fun ManageUpiQrSheet(
                                 Icon(
                                     imageVector = Icons.Default.QrCode2,
                                     contentDescription = "QR Placeholder",
-                                    tint = InkSecondary,
+                                    tint = IconSecondary,
                                     modifier = Modifier.size(42.dp)
                                 )
                                 Text(

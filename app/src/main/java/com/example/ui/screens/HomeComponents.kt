@@ -88,6 +88,8 @@ import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.IconMuted
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -146,7 +148,7 @@ fun HomeTopBar(
             Icon(
                 imageVector = Icons.Default.AccountCircle,
                 contentDescription = "Profile & Account",
-                tint = InkSecondary,
+                tint = IconSecondary,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -170,7 +172,7 @@ fun HomeTopBar(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Search contracts",
-                    tint = InkMuted,
+                    tint = IconMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Box(modifier = Modifier.weight(1f)) {
@@ -217,7 +219,7 @@ fun HomeTopBar(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Clear search",
-                        tint = InkSecondary,
+                        tint = IconSecondary,
                         modifier = Modifier
                             .size(18.dp)
                             .clickable { onSearchChange("") }
@@ -233,7 +235,7 @@ fun HomeTopBar(
             Icon(
                 imageVector = Icons.Default.QrCodeScanner,
                 contentDescription = "UPI QR & Add Funds",
-                tint = InkSecondary,
+                tint = IconSecondary,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -245,7 +247,7 @@ fun HomeTopBar(
             Icon(
                 imageVector = Icons.Outlined.AccountBalanceWallet,
                 contentDescription = "Open Wallet",
-                tint = InkSecondary,
+                tint = IconSecondary,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -258,7 +260,7 @@ fun HomeTopBar(
                 Icon(
                     imageVector = Icons.Outlined.Notifications,
                     contentDescription = "Market Alerts & Movers",
-                    tint = InkSecondary,
+                    tint = IconSecondary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -1180,7 +1182,7 @@ fun ContractTableHeader(
                 Icon(
                     imageVector = Icons.Default.UnfoldMore,
                     contentDescription = "Sort by price",
-                    tint = InkMuted,
+                    tint = IconMuted,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1196,7 +1198,7 @@ fun ContractTableHeader(
                 Icon(
                     imageVector = Icons.Default.UnfoldMore,
                     contentDescription = "Sort by volume",
-                    tint = InkMuted,
+                    tint = IconMuted,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1214,7 +1216,7 @@ fun ContractTableHeader(
             Icon(
                 imageVector = Icons.Default.UnfoldMore,
                 contentDescription = "Sort by 24h change",
-                tint = InkMuted,
+                tint = IconMuted,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -1530,7 +1532,7 @@ private fun MoreActionRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = InkMuted,
+                tint = IconMuted,
                 modifier = Modifier.size(18.dp)
             )
         }

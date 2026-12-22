@@ -110,6 +110,7 @@ import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.DeltaOrangeContainer
 import com.example.ui.theme.OnDeltaOrange
 import com.example.ui.theme.DeltaaExchangeTheme
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.ObsidianBg
@@ -370,7 +371,7 @@ private fun DeltaaTradingTerminal(
                                     selectedIconColor = DeltaOrange,
                                     selectedTextColor = DeltaOrange,
                                     indicatorColor = DeltaOrangeContainer,
-                                    unselectedIconColor = InkSecondary,
+                                    unselectedIconColor = IconSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)
@@ -406,7 +407,7 @@ private fun DeltaaTradingTerminal(
                                     selectedIconColor = DeltaOrange,
                                     selectedTextColor = DeltaOrange,
                                     indicatorColor = DeltaOrangeContainer,
-                                    unselectedIconColor = InkSecondary,
+                                    unselectedIconColor = IconSecondary,
                                     unselectedTextColor = InkSecondary
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)

@@ -82,6 +82,7 @@ import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.DeltaOrangeContainer
+import com.example.ui.theme.IconMuted
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -514,7 +515,7 @@ private fun AllCoinsPickerSheet(
                 onValueChange = { search = it },
                 placeholder = { Text("Search Bitcoin, Ethereum, Solana...", color = InkMuted) },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = "Search Coins", tint = InkMuted)
+                    Icon(Icons.Default.Search, contentDescription = "Search Coins", tint = IconMuted)
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),

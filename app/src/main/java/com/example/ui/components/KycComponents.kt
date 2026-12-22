@@ -77,6 +77,7 @@ import com.example.ui.theme.DeltaMint
 import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.OnDeltaOrange
+import com.example.ui.theme.IconMuted
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -732,7 +733,7 @@ private fun KycPhotoSectionCard(
                         Icon(
                             imageVector = placeholderIcon,
                             contentDescription = null,
-                            tint = InkMuted,
+                            tint = IconMuted,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(

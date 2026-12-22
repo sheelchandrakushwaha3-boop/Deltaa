@@ -101,6 +101,7 @@ import com.example.ui.theme.DeltaMintContainer
 import com.example.ui.theme.DeltaOrange
 import com.example.ui.theme.DeltaOrangeContainer
 import com.example.ui.theme.OnDeltaOrange
+import com.example.ui.theme.IconSecondary
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -249,7 +250,7 @@ fun WalletScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = "Sign Out",
-                            tint = InkSecondary
+                            tint = IconSecondary
                         )
                     }
                 }
