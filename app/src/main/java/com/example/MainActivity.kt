@@ -137,7 +137,7 @@ private enum class MainTab(
     TRADE("Trade", Icons.Filled.CandlestickChart, Icons.Outlined.CandlestickChart, "nav_trade"),
     OPTIONS("Options", Icons.Filled.TableChart, Icons.Outlined.TableChart, "nav_options"),
     POSITIONS("Positions", Icons.Filled.Layers, Icons.Outlined.Layers, "nav_positions"),
-    WALLET("Wallet", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_wallet")
+    WALLET("Portfolio", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_wallet")
 }
 
 class MainActivity : ComponentActivity() {
@@ -517,6 +517,8 @@ private fun DeltaaTradingTerminal(
                             qrRefreshKey = qrRefreshKey,
                             kycRefreshKey = kycRefreshKey,
                             transactionsState = transactionsState,
+                            positionsState = positionsState,
+                            ordersState = ordersState,
                             onOpenAddFunds = { showAddFundsSheet = true },
                             onOpenPayout = {
                                 submittedPayoutRef = null
@@ -550,6 +552,8 @@ private fun DeltaaTradingTerminal(
                             onOpenTransferToClient = { client ->
                                 if (isAdmin) selectedClientUserId = client.userId
                             },
+                            onGoToPositions = { activeTab = MainTab.POSITIONS },
+                            onGoToTrade = { activeTab = MainTab.TRADE },
                             onSignOut = {
                                 signOut(credentialManager = credentialManager, scope = scope)
                             }

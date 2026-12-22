@@ -80,6 +80,9 @@ import androidx.compose.material.icons.filled.Send
 import com.example.data.model.AdminPaymentConfig
 import com.example.data.model.DepositRequest
 import com.example.data.model.FundTransaction
+import com.example.data.model.Position
+import com.example.data.model.PositionStatus
+import com.example.data.model.TradeOrder
 import com.example.data.model.TransactionType
 import com.example.data.model.UserWallet
 import com.example.ui.components.Formatters
@@ -115,6 +118,7 @@ import com.example.ui.viewmodel.PortfolioSummary
 import com.example.ui.viewmodel.UiState
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(
     userId: String,
@@ -131,6 +135,8 @@ fun WalletScreen(
     qrRefreshKey: Int,
     kycRefreshKey: Int,
     transactionsState: UiState<List<FundTransaction>>,
+    positionsState: UiState<List<Position>> = UiState.Success(emptyList()),
+    ordersState: UiState<List<TradeOrder>> = UiState.Success(emptyList()),
     onOpenAddFunds: () -> Unit,
     onOpenPayout: () -> Unit,
     onManageUpiQr: () -> Unit,
@@ -141,19 +147,16 @@ fun WalletScreen(
     onApproveDepositRequest: (DepositRequest, Double) -> Unit = { _, _ -> },
     onRejectDepositRequest: (DepositRequest) -> Unit = {},
     onOpenTransferToClient: (UserWallet) -> Unit = {},
+    onGoToPositions: () -> Unit = {},
+    onGoToTrade: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val customQrBitmap = remember(userId, qrRefreshKey, adminPaymentConfig?.qrImageBase64) {
         loadCustomQrBitmap(context, userId) ?: decodeBase64QrBitmap(adminPaymentConfig?.qrImageBase64)
     }
-    val hasAadhaarLocal = remember(userId, kycRefreshKey) {
-        loadKycBitmap(context, userId, KycDocType.AADHAAR) != null
-    }
-    val hasLivePhotoLocal = remember(userId, kycRefreshKey) {
-        loadKycBitmap(context, userId, KycDocType.LIVE_PHOTO) != null
-    }
-    val kycSubmitted = portfolio.kycStatus == "SUBMITTED" || portfolio.kycStatus == "VERIFIED"
+    val kycVerified = isKycVerified || portfolio.kycStatus == "VERIFIED"
+    val kycPending = !kycVerified && portfolio.kycStatus == "SUBMITTED"
     val adminUpiId = adminPaymentConfig?.upiId?.takeIf { it.isNotBlank() } ?: portfolio.upiId
     val adminPayee = adminPaymentConfig?.upiPayeeName?.takeIf { it.isNotBlank() } ?: (portfolio.upiPayeeName ?: userName)
     val generatedPreview = remember(adminUpiId, adminPayee) {
@@ -163,7 +166,15 @@ fun WalletScreen(
         } else null
     }
     val previewQr = customQrBitmap ?: generatedPreview
+
+    var selectedSubTab by remember { mutableStateOf(PortfolioSubTab.BALANCES) }
+    var balancesVisible by remember { mutableStateOf(true) }
+    var showAccountMenu by remember { mutableStateOf(false) }
+    var showPnlAnalytics by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showFeeVoucherInfo by remember { mutableStateOf(false) }
     var clientSearchQuery by remember { mutableStateOf("") }
+
     val pendingAdminRequests = remember(adminDepositRequests) {
         adminDepositRequests.filter { it.status == "PENDING" }
     }
@@ -180,668 +191,642 @@ fun WalletScreen(
             }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Trader Profile & Sign Out
-        item {
-            Surface(
-                color = TerminalCard,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(DeltaMintContainer)
-                                .border(1.dp, DeltaMint, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = userName.take(1).uppercase().ifBlank { "D" },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DeltaMint,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(userName, style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                            Text(userEmail, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val phoneText = portfolio.kycPhone?.takeIf { it.isNotBlank() }
-                            Surface(
-                                color = if (phoneText != null) DeltaMintContainer else DeltaAmberContainer,
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onEditMobileNumber() }
-                                    .testTag("wallet_mobile_badge")
-                            ) {
-                                Text(
-                                    text = if (phoneText != null) "Mobile: $phoneText" else "+ Add Mobile Number",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (phoneText != null) DeltaMint else DeltaAmber,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
+    val openPositions = remember(positionsState) {
+        (positionsState as? UiState.Success)?.data?.filter { it.status == PositionStatus.OPEN.name }.orEmpty()
+    }
+    val allOrders = remember(ordersState) {
+        (ordersState as? UiState.Success)?.data.orEmpty()
+    }
 
-                    IconButton(
-                        onClick = onSignOut,
-                        modifier = Modifier.testTag("sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign Out",
-                            tint = IconSecondary
-                        )
-                    }
-                }
-            }
-        }
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Top Header: Main [Isolated] ... v
+        PortfolioTopBar(onOpenAccountMenu = { showAccountMenu = true })
 
-        if (!isAdmin && portfolio.accountStatus == "SUSPENDED") {
-            item {
-                Surface(
-                    color = DeltaCrimsonContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, DeltaCrimson.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                        .testTag("client_account_suspended_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Default.Block, contentDescription = "Suspended", tint = DeltaCrimson)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "ACCOUNT SUSPENDED BY ADMIN",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeltaCrimson,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Trading aur deposits/payouts abhi temporarily paused hain. Admin se contact karein.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkPrimary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Main Wallet Balance & Add Funds / Payout Buttons
-        item {
-            Surface(
-                color = TerminalCard,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TerminalBorder, RoundedCornerShape(18.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column {
-                        Text("AVAILABLE CASH BALANCE", style = MaterialTheme.typography.labelSmall, color = InkMuted)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = Formatters.formatUsd(portfolio.availableBalance),
-                            style = MonoPriceStyle.copy(fontSize = 30.sp, fontWeight = FontWeight.Bold),
-                            color = DeltaMint
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        WalletStat("Total Equity", Formatters.formatUsd(portfolio.totalEquity))
-                        WalletStat("Total Deposited", Formatters.formatUsd(portfolio.totalDeposited))
-                        WalletStat("Total Payout", Formatters.formatUsd(portfolio.totalPayout))
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onOpenAddFunds,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = DeltaOrange,
-                                contentColor = OnDeltaOrange
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("wallet_add_funds_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddCircle,
-                                contentDescription = "Add Funds",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Funds", fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenPayout,
-                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("wallet_payout_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = "Payout Funds",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Payout", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Saved UPI ID & QR Payment Setup Card (Admin Only)
-        if (isAdmin) {
-            item {
-                Surface(
-                    color = TerminalCard,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (previewQr != null) Color.White else TerminalElevated)
-                                    .border(1.dp, TerminalBorder, RoundedCornerShape(10.dp))
-                                    .padding(4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (previewQr != null) {
-                                    Image(
-                                        bitmap = previewQr.asImageBitmap(),
-                                        contentDescription = "Saved UPI QR",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Fit
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.QrCode2,
-                                        contentDescription = "UPI QR Setup",
-                                        tint = DeltaMint,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "ADMIN UPI ID & QR PAYMENT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeltaMint
-                                )
-                                Text(
-                                    text = adminUpiId?.takeIf { it.isNotBlank() } ?: "No UPI ID added yet",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = InkPrimary
-                                )
-                                Text(
-                                    text = if (customQrBitmap != null) {
-                                        "Custom QR photo synced to clients"
-                                    } else if (!adminUpiId.isNullOrBlank()) {
-                                        "Scannable UPI QR ready for clients"
-                                    } else {
-                                        "Add Admin UPI ID or upload QR for client deposits"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = onManageUpiQr,
-                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("manage_upi_qr_button")
-                        ) {
-                            Text(if (adminUpiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit / Delete")
-                        }
-                    }
-                }
-            }
-        }
-
-        // KYC Verification Card (Mail ID, Mobile, Aadhaar Photo, Live Photo)
-        item {
-            val kycVerified = isKycVerified || portfolio.kycStatus == "VERIFIED"
-            val kycPending = !kycVerified && portfolio.kycStatus == "SUBMITTED"
-            val docsDoneCount = listOf(
-                !portfolio.kycEmail.isNullOrBlank(),
-                !portfolio.kycPhone.isNullOrBlank(),
-                portfolio.kycAadhaarAttached || hasAadhaarLocal,
-                portfolio.kycLivePhotoAttached || hasLivePhotoLocal
-            ).count { it }
-            val kycAccent = if (kycVerified) DeltaMint else DeltaAmber
-            val kycBg = if (kycVerified) DeltaMintContainer else DeltaAmberContainer
-            Surface(
-                color = TerminalCard,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        if (kycVerified) DeltaMint.copy(alpha = 0.65f) else TerminalBorder,
-                        RoundedCornerShape(16.dp)
-                    )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(kycBg)
-                                .border(
-                                    1.dp,
-                                    kycAccent.copy(alpha = 0.45f),
-                                    RoundedCornerShape(10.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VerifiedUser,
-                                contentDescription = "KYC Verification",
-                                tint = kycAccent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = when {
-                                    kycVerified -> "KYC VERIFIED"
-                                    kycPending -> "KYC PENDING (${formatKycRemainingTime(kycRemainingMillis)})"
-                                    else -> "KYC VERIFICATION ($docsDoneCount/4)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = kycAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (kycVerified || kycPending) {
-                                    "${portfolio.kycEmail ?: userEmail} • ${portfolio.kycPhone ?: ""}".trimEnd(' ', '•')
-                                } else {
-                                    "Add Mail, Mobile, Aadhaar & Live Photo"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = when {
-                                    kycVerified -> "Aadhaar Card & Live Selfie verified"
-                                    kycPending -> "10 minutes baad KYC VERIFIED show hoga"
-                                    else -> "Verify identity for deposits & fast payouts"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenKyc,
-                        border = BorderStroke(1.dp, kycAccent.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = kycAccent
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("wallet_kyc_button")
-                    ) {
-                        Text(if (kycSubmitted) "View / Edit" else "Verify KYC", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        // Share App & Client APK Download Link Card (Admin Only)
-        if (isAdmin) {
-            item {
-                Surface(
-                    color = TerminalCard,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(DeltaMintContainer)
-                                    .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share App & Download Link",
-                                    tint = DeltaMint,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "CLIENT SHARE & WHATSAPP APK",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeltaMint
-                                )
-                                Text(
-                                    text = "Share Deltaa Exchange APK with Clients",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = InkPrimary
-                                )
-                                Text(
-                                    text = "Send APK file on WhatsApp, copy link or share QR",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = onShareApkDirect,
-                                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("wallet_share_apk_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Android,
-                                    contentDescription = "Send APK on WhatsApp",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("WhatsApp APK", fontWeight = FontWeight.Bold)
-                            }
-
-                            OutlinedButton(
-                                onClick = onOpenShareApp,
-                                border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("wallet_share_app_button")
-                            ) {
-                                Text("Link / QR", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Admin Only: Pending Client Deposit Requests & Client Wallets Fund Transfer
-        if (isAdmin) {
-            item {
-                Text(
-                    text = "ADMIN: CLIENT DEPOSIT REQUESTS (${pendingAdminRequests.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (pendingAdminRequests.isNotEmpty()) DeltaAmber else InkMuted,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-
-            if (pendingAdminRequests.isEmpty()) {
-                item {
-                    Surface(
-                        color = TerminalCard,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
-                    ) {
-                        Text(
-                            text = "No pending client deposit requests right now.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else {
-                items(pendingAdminRequests, key = { "req_${it.id}" }) { req ->
-                    AdminDepositRequestCard(
-                        request = req,
-                        onApprove = { amt -> onApproveDepositRequest(req, amt) },
-                        onReject = { onRejectDepositRequest(req) }
-                    )
-                }
-            }
-
-            item {
-                Text(
-                    text = "ADMIN: MANAGE CLIENT IDS (${clientWalletsOnly.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DeltaMint,
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
-                )
-            }
-
-            item {
-                OutlinedTextField(
-                    value = clientSearchQuery,
-                    onValueChange = { clientSearchQuery = it },
-                    placeholder = {
-                        Text("Search client by mobile, name or email...", color = InkMuted)
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaMint)
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = DeltaMint,
-                        unfocusedBorderColor = TerminalBorder,
-                        focusedTextColor = InkPrimary,
-                        unfocusedTextColor = InkPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_client_search_input")
-                )
-            }
-
-            if (clientWalletsOnly.isEmpty()) {
-                item {
-                    Surface(
-                        color = TerminalCard,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
-                    ) {
-                        Text(
-                            text = "Clients who sign in via your shared link appear here with $0.00 balance ready for fund transfer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else {
-                items(clientWalletsOnly, key = { "client_${it.userId}" }) { client ->
-                    AdminClientWalletRow(
-                        client = client,
-                        onTransferClick = { onOpenTransferToClient(client) }
-                    )
-                }
-            }
-        } else if (myDepositRequests.isNotEmpty()) {
-            item {
-                Text(
-                    text = "MY DEPOSIT REQUESTS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DeltaAmber,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-            items(myDepositRequests, key = { "myreq_${it.id}" }) { req ->
-                ClientDepositRequestRow(request = req)
-            }
-        }
-
-        item {
-            Text(
-                text = "DEPOSIT & PAYOUT LEDGER",
-                style = MaterialTheme.typography.labelSmall,
-                color = InkMuted,
-                modifier = Modifier.padding(horizontal = 4.dp)
+        // Olive/Gold KYC Banner (matches screenshot when KYC not verified)
+        if (!kycVerified) {
+            PortfolioKycBanner(
+                isPending = kycPending,
+                remainingMillis = kycRemainingMillis,
+                onCompleteKyc = onOpenKyc
             )
         }
 
-        when (transactionsState) {
-            is UiState.Loading -> item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = DeltaMint)
-                }
-            }
+        // Scrollable Sub-Tabs + History Icon
+        PortfolioSubTabBar(
+            selectedTab = selectedSubTab,
+            onSelectTab = { selectedSubTab = it },
+            onOpenHistory = { showHistorySheet = true }
+        )
 
-            is UiState.Error -> item {
-                Surface(
-                    color = DeltaCrimsonContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = transactionsState.message,
-                        color = DeltaCrimson,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-
-            is UiState.Success -> {
-                if (transactionsState.data.isEmpty()) {
-                    item {
-                        Surface(
-                            color = TerminalCard,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (!isAdmin && portfolio.accountStatus == "SUSPENDED") {
+                item {
+                    Surface(
+                        color = DeltaCrimsonContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, DeltaCrimson.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                            .testTag("client_account_suspended_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountBalanceWallet,
-                                    contentDescription = "Empty wallet ledger",
-                                    tint = DeltaMint,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Text("No Transactions Yet", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
+                            Icon(Icons.Default.Block, contentDescription = "Suspended", tint = DeltaCrimson)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Tap Add Funds to deposit via UPI/QR or Payout to withdraw.",
+                                    text = "ACCOUNT SUSPENDED BY ADMIN",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DeltaCrimson,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Trading aur deposits/payouts abhi temporarily paused hain. Admin se contact karein.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary
+                                    color = InkPrimary
                                 )
                             }
                         }
                     }
-                } else {
-                    items(transactionsState.data, key = { it.id }) { tx ->
-                        TransactionRow(tx = tx)
+                }
+            }
+
+            when (selectedSubTab) {
+                PortfolioSubTab.BALANCES -> {
+                    item {
+                        AccountValueCard(
+                            portfolio = portfolio,
+                            balancesVisible = balancesVisible,
+                            onToggleVisibility = { balancesVisible = !balancesVisible },
+                            onOpenPnlAnalytics = { showPnlAnalytics = true },
+                            onWithdraw = onOpenPayout,
+                            onAddFunds = onOpenAddFunds
+                        )
+                    }
+
+                    item {
+                        FnoWalletCard(
+                            portfolio = portfolio,
+                            balancesVisible = balancesVisible
+                        )
+                    }
+
+                    item {
+                        SimpleWalletRowCard(
+                            title = "Spot Wallet",
+                            usdAmount = 0.0,
+                            balancesVisible = balancesVisible,
+                            showArrow = true,
+                            onClick = onOpenAddFunds
+                        )
+                    }
+
+                    item {
+                        SimpleWalletRowCard(
+                            title = "Fee Voucher",
+                            usdAmount = 0.0,
+                            balancesVisible = balancesVisible,
+                            showArrow = false,
+                            onClick = { showFeeVoucherInfo = true }
+                        )
+                    }
+
+                    item {
+                        ConversionRateFooter()
+                    }
+
+                    // Admin Panel (scrolled neatly below first screen fold so screenshot matches same-to-same)
+                    if (isAdmin) {
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                color = TerminalCard,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(54.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (previewQr != null) Color.White else TerminalElevated)
+                                                .border(1.dp, TerminalBorder, RoundedCornerShape(10.dp))
+                                                .padding(4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (previewQr != null) {
+                                                Image(
+                                                    bitmap = previewQr.asImageBitmap(),
+                                                    contentDescription = "Saved UPI QR",
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.QrCode2,
+                                                    contentDescription = "UPI QR Setup",
+                                                    tint = DeltaMint,
+                                                    modifier = Modifier.size(28.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "ADMIN UPI ID & QR PAYMENT",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DeltaMint
+                                            )
+                                            Text(
+                                                text = adminUpiId?.takeIf { it.isNotBlank() } ?: "No UPI ID added yet",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = InkPrimary
+                                            )
+                                            Text(
+                                                text = if (customQrBitmap != null) {
+                                                    "Custom QR photo synced to clients"
+                                                } else if (!adminUpiId.isNullOrBlank()) {
+                                                    "Scannable UPI QR ready for clients"
+                                                } else {
+                                                    "Add Admin UPI ID or upload QR for client deposits"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = InkSecondary
+                                            )
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = onManageUpiQr,
+                                        border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.testTag("manage_upi_qr_button")
+                                    ) {
+                                        Text(if (adminUpiId.isNullOrBlank() && customQrBitmap == null) "Add UPI/QR" else "Edit / Delete")
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Surface(
+                                color = TerminalCard,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, TerminalBorder, RoundedCornerShape(16.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(DeltaMintContainer)
+                                                .border(1.dp, DeltaMint.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Share,
+                                                contentDescription = "Share App & Download Link",
+                                                tint = DeltaMint,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "CLIENT SHARE & WHATSAPP APK",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DeltaMint
+                                            )
+                                            Text(
+                                                text = "Share Deltaa Exchange APK with Clients",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = InkPrimary
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = onShareApkDirect,
+                                            colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = OnDeltaOrange),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("wallet_share_apk_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Android,
+                                                contentDescription = "Send APK on WhatsApp",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("WhatsApp APK", fontWeight = FontWeight.Bold)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenShareApp,
+                                            border = BorderStroke(1.dp, DeltaOrange.copy(alpha = 0.7f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("wallet_share_app_button")
+                                        ) {
+                                            Text("Link / QR", fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(
+                                text = "ADMIN: CLIENT DEPOSIT REQUESTS (${pendingAdminRequests.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pendingAdminRequests.isNotEmpty()) DeltaAmber else InkMuted,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+
+                        if (pendingAdminRequests.isEmpty()) {
+                            item {
+                                Surface(
+                                    color = TerminalCard,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = "No pending client deposit requests right now.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSecondary,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(pendingAdminRequests, key = { "req_${it.id}" }) { req ->
+                                AdminDepositRequestCard(
+                                    request = req,
+                                    onApprove = { amt -> onApproveDepositRequest(req, amt) },
+                                    onReject = { onRejectDepositRequest(req) }
+                                )
+                            }
+                        }
+
+                        item {
+                            Text(
+                                text = "ADMIN: MANAGE CLIENT IDS (${clientWalletsOnly.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeltaMint,
+                                modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
+                            )
+                        }
+
+                        item {
+                            OutlinedTextField(
+                                value = clientSearchQuery,
+                                onValueChange = { clientSearchQuery = it },
+                                placeholder = {
+                                    Text("Search client by mobile, name or email...", color = InkMuted)
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.PersonSearch, contentDescription = "Search Clients", tint = DeltaMint)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = DeltaMint,
+                                    unfocusedBorderColor = TerminalBorder,
+                                    focusedTextColor = InkPrimary,
+                                    unfocusedTextColor = InkPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_client_search_input")
+                            )
+                        }
+
+                        if (clientWalletsOnly.isEmpty()) {
+                            item {
+                                Surface(
+                                    color = TerminalCard,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, TerminalBorder, RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = "Clients who sign in via your shared link appear here with $0.00 balance ready for fund transfer.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSecondary,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(clientWalletsOnly, key = { "client_${it.userId}" }) { client ->
+                                AdminClientWalletRow(
+                                    client = client,
+                                    onTransferClick = { onOpenTransferToClient(client) }
+                                )
+                            }
+                        }
+                    } else if (myDepositRequests.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "MY DEPOSIT REQUESTS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeltaAmber,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                        items(myDepositRequests, key = { "myreq_${it.id}" }) { req ->
+                            ClientDepositRequestRow(request = req)
+                        }
+                    }
+                }
+
+                PortfolioSubTab.POSITIONS -> {
+                    if (openPositions.isEmpty()) {
+                        item {
+                            EmptyPortfolioSubTabCard(
+                                title = "No Open Positions",
+                                subtitle = "Place a Buy or Sell order to see live positions here.",
+                                buttonLabel = "Start Trading",
+                                onAction = onGoToTrade
+                            )
+                        }
+                    } else {
+                        items(openPositions, key = { "ppos_${it.id}" }) { pos ->
+                            val isBuy = pos.side == "LONG" || pos.side == "BUY"
+                            Surface(
+                                color = TerminalCard,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, TerminalBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onGoToPositions() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(pos.symbol, color = InkPrimary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "${pos.side} • ${pos.leverage}x",
+                                            color = if (isBuy) DeltaMint else DeltaCrimson,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = Formatters.formatUsd(pos.marginUsed),
+                                            style = MonoPriceStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                                            color = InkPrimary
+                                        )
+                                        Text(
+                                            text = "Entry $${Formatters.formatPrice(pos.entryPrice)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = InkSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = onGoToPositions,
+                                border = BorderStroke(1.dp, DeltaOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DeltaOrange),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Manage All Positions", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                PortfolioSubTab.ORDERS -> {
+                    if (allOrders.isEmpty() && myDepositRequests.isEmpty()) {
+                        item {
+                            EmptyPortfolioSubTabCard(
+                                title = "No Orders Yet",
+                                subtitle = "Your active and filled trades will appear here.",
+                                buttonLabel = "Trade Now",
+                                onAction = onGoToTrade
+                            )
+                        }
+                    } else {
+                        items(allOrders.take(20), key = { "pord_${it.id}" }) { ord ->
+                            val isBuy = ord.side == "BUY"
+                            Surface(
+                                color = TerminalCard,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, TerminalBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(ord.symbol, color = InkPrimary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "${ord.side} • ${ord.orderType} • ${ord.status}",
+                                            color = if (isBuy) DeltaMint else DeltaCrimson,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    Text(
+                                        text = Formatters.formatUsd(ord.totalValue),
+                                        style = MonoPriceStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                                        color = InkPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                PortfolioSubTab.STOP_ORDERS -> {
+                    item {
+                        EmptyPortfolioSubTabCard(
+                            title = "No Stop Orders",
+                            subtitle = "Manage risk with market or limit orders from the Trade screen.",
+                            buttonLabel = "Open Trade",
+                            onAction = onGoToTrade
+                        )
+                    }
+                }
+
+                PortfolioSubTab.AUTOMATIONS -> {
+                    item {
+                        EmptyPortfolioSubTabCard(
+                            title = "No Active Automations",
+                            subtitle = "Automated strategies will appear here when enabled.",
+                            buttonLabel = "Explore Markets",
+                            onAction = onGoToTrade
+                        )
                     }
                 }
             }
         }
     }
+
+    if (showAccountMenu) {
+        PortfolioAccountMenuSheet(
+            userName = userName,
+            userEmail = userEmail,
+            phoneNumber = portfolio.kycPhone,
+            isAdmin = isAdmin,
+            isKycVerified = kycVerified,
+            onEditMobileNumber = onEditMobileNumber,
+            onOpenKyc = onOpenKyc,
+            onManageUpiQr = onManageUpiQr,
+            onOpenShareApp = onOpenShareApp,
+            onShareApkDirect = onShareApkDirect,
+            onSignOut = onSignOut,
+            onDismiss = { showAccountMenu = false }
+        )
+    }
+
+    if (showPnlAnalytics) {
+        PnlAnalyticsSheet(
+            portfolio = portfolio,
+            onDismiss = { showPnlAnalytics = false }
+        )
+    }
+
+    if (showHistorySheet) {
+        PortfolioHistorySheet(
+            transactionsState = transactionsState,
+            onRenderRow = { tx -> TransactionRow(tx = tx) },
+            onDismiss = { showHistorySheet = false }
+        )
+    }
+
+    if (showFeeVoucherInfo) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFeeVoucherInfo = false },
+            sheetState = sheetState,
+            containerColor = TerminalSurface,
+            contentColor = InkPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Fee Voucher", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text(
+                    text = "Aapka current fee voucher balance ₹0.00 ($0.00) hai. Promotional closing fee discounts automatically apply hote hain.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { showFeeVoucherInfo = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Got it", fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
 }
+
+@Composable
+private fun EmptyPortfolioSubTabCard(
+    title: String,
+    subtitle: String,
+    buttonLabel: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        color = TerminalCard,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, TerminalBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.AccountBalanceWallet,
+                contentDescription = title,
+                tint = DeltaMint,
+                modifier = Modifier.size(34.dp)
+            )
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkSecondary,
+                textAlign = TextAlign.Center
+            )
+            Button(
+                onClick = onAction,
+                colors = ButtonDefaults.buttonColors(containerColor = DeltaOrange, contentColor = Color.White),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(buttonLabel, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun WalletStat(label: String, value: String) {
